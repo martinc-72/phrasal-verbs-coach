@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>Phrasal Verbs Coach</title>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<noscript>Activez JavaScript pour utiliser l'application.</noscript>
+<script type="text/plain" id="app-src">
+
+const { useEffect, useMemo, useState, useRef } = React;
+
+/* ============================================================
+   PHRASAL VERBS COACH — Socle V1
+   Données pédagogiques séparées du code :
+   pour ajouter les 500 verbes, on complète uniquement VERBS.
+   ============================================================ */
+
+type Sense = { en: string; fr: string };
+type Ex = [string, string];
+type Quiz = { t: "gap" | "trad"; s?: string; q?: string; a: string[] };
+
+type Verb = {
+  id: string;
+  v: string;            // phrasal verb
+  ipa: string;
+  fr: string;           // traduction principale
+  fr2?: string;         // autres traductions
+  senses: Sense[];      // sens distincts
+  ex: Ex[];             // exemples EN / FR
+  sep: boolean;         // séparable ?
+  note?: string;        // remarques d'usage
+  level: number;
+  quiz: Quiz[];
+};
+
+const VERBS: Verb[] = [
+  {
+    id: "get-up", v: "get up", ipa: "ˌɡet ˈʌp", fr: "se lever", fr2: "sortir du lit",
+    senses: [{ en: "to leave your bed", fr: "se lever (le matin)" }],
+    ex: [["I get up at seven every morning.", "Je me lève à sept heures tous les matins."],
+         ["She got up early to catch the train.", "Elle s'est levée tôt pour attraper le train."]],
+    sep: true, level: 1,
+    note: "Séparable : « Get the children up » (faire lever les enfants).",
+    quiz: [{ t: "gap", s: "I ___ at seven every morning.", a: ["get up"] },
+           { t: "trad", q: "se lever (le matin)", a: ["get up"] }],
+  },
+  {
+    id: "wake-up", v: "wake up", ipa: "weɪk ʌp", fr: "se réveiller",
+    senses: [{ en: "to stop sleeping", fr: "se réveiller" }],
+    ex: [["I woke up at six.", "Je me suis réveillé à six heures."],
+         ["Don't wake the baby up.", "Ne réveille pas le bébé."]],
+    sep: true, level: 1,
+    note: "Séparable : « Wake him up » (réveille-le).",
+    quiz: [{ t: "gap", s: "I ___ at six this morning.", a: ["woke up"] },
+           { t: "trad", q: "se réveiller", a: ["wake up"] }],
+  },
+  {
+    id: "sit-down", v: "sit down", ipa: "sɪt daʊn", fr: "s'asseoir",
+    senses: [{ en: "to move into a sitting position", fr: "s'asseoir" }],
+    ex: [["Please sit down.", "Asseyez-vous, je vous en prie."],
+         ["He sat down next to me.", "Il s'est assis à côté de moi."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Please ___ and make yourself comfortable.", a: ["sit down"] },
+           { t: "trad", q: "s'asseoir", a: ["sit down"] }],
+  },
+  {
+    id: "stand-up", v: "stand up", ipa: "stænd ʌp", fr: "se mettre debout", fr2: "se lever",
+    senses: [{ en: "to rise to your feet", fr: "se mettre debout" }],
+    ex: [["Everyone stood up when she entered the room.", "Tout le monde s'est levé quand elle est entrée."],
+         ["Stand up straight.", "Tiens-toi droit."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Everyone ___ when the judge arrived.", a: ["stood up"] },
+           { t: "trad", q: "se mettre debout", a: ["stand up"] }],
+  },
+  {
+    id: "come-back", v: "come back", ipa: "kʌm bæk", fr: "revenir", fr2: "rentrer",
+    senses: [{ en: "to return to a place", fr: "revenir" }],
+    ex: [["He'll come back tomorrow.", "Il reviendra demain."],
+         ["When did you come back from London?", "Quand es-tu revenu de Londres ?"]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "He'll ___ tomorrow, I promise.", a: ["come back"] },
+           { t: "trad", q: "revenir", a: ["come back"] }],
+  },
+  {
+    id: "go-back", v: "go back", ipa: "ɡəʊ bæk", fr: "retourner", fr2: "rentrer",
+    senses: [{ en: "to return to a place you were before", fr: "retourner" }],
+    ex: [["Let's go back home.", "Retournons à la maison."],
+         ["She went back to work after lunch.", "Elle est retournée travailler après le déjeuner."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Let's ___ home, it's late.", a: ["go back"] },
+           { t: "trad", q: "retourner", a: ["go back"] }],
+  },
+  {
+    id: "go-on", v: "go on", ipa: "ɡəʊ ɒn", fr: "continuer", fr2: "se passer",
+    senses: [{ en: "to continue", fr: "continuer" },
+             { en: "to happen", fr: "se passer" }],
+    ex: [["Please go on, I'm listening.", "Continuez, je vous écoute."],
+         ["What's going on here?", "Qu'est-ce qui se passe ici ?"]],
+    sep: false, level: 1,
+    note: "« What's going on? » = qu'est-ce qui se passe ?",
+    quiz: [{ t: "gap", s: "Please ___, don't stop.", a: ["go on"] },
+           { t: "trad", q: "continuer", a: ["go on"] }],
+  },
+  {
+    id: "come-on", v: "come on", ipa: "kʌm ɒn", fr: "allez !", fr2: "s'allumer, démarrer",
+    senses: [{ en: "encouragement / hurry up", fr: "allez !, vite !" },
+             { en: "to start working (light, machine)", fr: "s'allumer, se mettre en marche" }],
+    ex: [["Come on, we'll miss the bus!", "Allez, on va rater le bus !"],
+         ["The lights came on.", "Les lumières se sont allumées."]],
+    sep: false, level: 1,
+    note: "Très fréquent à l'oral comme encouragement.",
+    quiz: [{ t: "gap", s: "___, hurry up! We'll be late.", a: ["come on"] },
+           { t: "trad", q: "allez ! (encouragement)", a: ["come on"] }],
+  },
+  {
+    id: "give-up", v: "give up", ipa: "ɡɪv ʌp", fr: "abandonner", fr2: "renoncer ; arrêter (une habitude)",
+    senses: [{ en: "to stop trying", fr: "abandonner, renoncer" },
+             { en: "to stop a habit", fr: "arrêter (fumer, etc.)" }],
+    ex: [["Never give up.", "N'abandonne jamais."],
+         ["He gave up smoking last year.", "Il a arrêté de fumer l'année dernière."]],
+    sep: true, level: 1,
+    note: "Séparable : « Give it up ».",
+    quiz: [{ t: "gap", s: "Never ___, you can do it!", a: ["give up"] },
+           { t: "trad", q: "abandonner ; renoncer", a: ["give up"] }],
+  },
+  {
+    id: "put-on", v: "put on", ipa: "pʊt ɒn", fr: "mettre (un vêtement)", fr2: "prendre (du poids)",
+    senses: [{ en: "to dress yourself in something", fr: "mettre (un vêtement)" },
+             { en: "to gain weight", fr: "prendre du poids" }],
+    ex: [["Put your coat on, it's cold.", "Mets ton manteau, il fait froid."],
+         ["I've put on two kilos.", "J'ai pris deux kilos."]],
+    sep: true, level: 1,
+    note: "Séparable obligatoire avec un pronom : « Put it on ».",
+    quiz: [{ t: "gap", s: "___ your coat, it's freezing outside.", a: ["put on"] },
+           { t: "trad", q: "mettre (un vêtement)", a: ["put on"] }],
+  },
+  {
+    id: "take-off", v: "take off", ipa: "teɪk ɒf", fr: "enlever", fr2: "décoller (avion)",
+    senses: [{ en: "to remove clothing", fr: "enlever" },
+             { en: "to leave the ground (plane)", fr: "décoller" }],
+    ex: [["Take your shoes off, please.", "Enlève tes chaussures, s'il te plaît."],
+         ["The plane takes off at nine.", "L'avion décolle à neuf heures."]],
+    sep: true, level: 1,
+    note: "Séparable obligatoire avec un pronom : « Take them off ».",
+    quiz: [{ t: "gap", s: "___ your shoes before coming in.", a: ["take off"] },
+           { t: "trad", q: "enlever (un vêtement)", a: ["take off"] }],
+  },
+  {
+    id: "turn-on", v: "turn on", ipa: "tɜːn ɒn", fr: "allumer",
+    senses: [{ en: "to make a device start", fr: "allumer" }],
+    ex: [["Could you turn on the light?", "Peux-tu allumer la lumière ?"],
+         ["She turned the TV on.", "Elle a allumé la télé."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Could you ___ the light, please?", a: ["turn on"] },
+           { t: "trad", q: "allumer", a: ["turn on"] }],
+  },
+  {
+    id: "turn-off", v: "turn off", ipa: "tɜːn ɒf", fr: "éteindre",
+    senses: [{ en: "to make a device stop", fr: "éteindre" }],
+    ex: [["Turn off your phone.", "Éteins ton téléphone."],
+         ["Don't forget to turn the heating off.", "N'oublie pas d'éteindre le chauffage."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "___ your phone during the film.", a: ["turn off"] },
+           { t: "trad", q: "éteindre", a: ["turn off"] }],
+  },
+  {
+    id: "turn-up", v: "turn up", ipa: "tɜːn ʌp", fr: "augmenter", fr2: "arriver sans prévenir",
+    senses: [{ en: "to increase (volume, heat)", fr: "augmenter, monter" },
+             { en: "to arrive unexpectedly", fr: "arriver à l'improviste" }],
+    ex: [["Turn the volume up, please.", "Monte le volume, s'il te plaît."],
+         ["He turned up late again.", "Il est encore arrivé en retard sans prévenir."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Can you ___ the volume? I can't hear.", a: ["turn up"] },
+           { t: "trad", q: "augmenter (le volume)", a: ["turn up"] }],
+  },
+  {
+    id: "turn-down", v: "turn down", ipa: "tɜːn daʊn", fr: "baisser", fr2: "refuser",
+    senses: [{ en: "to decrease (volume, heat)", fr: "baisser" },
+             { en: "to refuse an offer", fr: "refuser (une offre)" }],
+    ex: [["Could you turn the music down?", "Peux-tu baisser la musique ?"],
+         ["She turned down the job offer.", "Elle a refusé l'offre d'emploi."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "___ the music, please, it's too loud.", a: ["turn down"] },
+           { t: "trad", q: "baisser ; refuser (une offre)", a: ["turn down"] }],
+  },
+  {
+    id: "look-for", v: "look for", ipa: "lʊk fɔː", fr: "chercher",
+    senses: [{ en: "to try to find something", fr: "chercher" }],
+    ex: [["I'm looking for my keys.", "Je cherche mes clés."],
+         ["What are you looking for?", "Que cherches-tu ?"]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "I'm ___ my keys. Have you seen them?", a: ["looking for"] },
+           { t: "trad", q: "chercher", a: ["look for"] }],
+  },
+  {
+    id: "look-after", v: "look after", ipa: "lʊk ɑːftə", fr: "s'occuper de",
+    senses: [{ en: "to take care of someone or something", fr: "s'occuper de" }],
+    ex: [["Can you look after my cat this weekend?", "Peux-tu t'occuper de mon chat ce week-end ?"],
+         ["She looks after her elderly mother.", "Elle s'occupe de sa mère âgée."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Can you ___ my bag for a minute?", a: ["look after"] },
+           { t: "trad", q: "s'occuper de", a: ["look after"] }],
+  },
+  {
+    id: "look-forward-to", v: "look forward to", ipa: "lʊk ˈfɔːwəd tuː", fr: "attendre avec impatience",
+    senses: [{ en: "to feel excited about something in the future", fr: "attendre avec impatience" }],
+    ex: [["I'm looking forward to seeing you.", "J'ai hâte de te voir."],
+         ["We look forward to hearing from you.", "Nous attendons votre réponse avec impatience."]],
+    sep: false, level: 1,
+    note: "Suivi du verbe en -ing : « I look forward to seeing you ».",
+    quiz: [{ t: "gap", s: "I'm ___ to seeing you next week.", a: ["looking forward"] },
+           { t: "trad", q: "attendre avec impatience", a: ["look forward to"] }],
+  },
+  {
+    id: "find-out", v: "find out", ipa: "faɪnd aʊt", fr: "découvrir", fr2: "apprendre (une information)",
+    senses: [{ en: "to get information or discover a fact", fr: "découvrir, apprendre (une info)" }],
+    ex: [["I found out the truth.", "J'ai découvert la vérité."],
+         ["How did you find out?", "Comment l'as-tu découvert ?"]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "How did you ___ the news?", a: ["find out"] },
+           { t: "trad", q: "découvrir (une information)", a: ["find out"] }],
+  },
+  {
+    id: "pick-up", v: "pick up", ipa: "pɪk ʌp", fr: "ramasser", fr2: "venir chercher ; apprendre (sans effort)",
+    senses: [{ en: "to lift something from the floor", fr: "ramasser" },
+             { en: "to collect someone (by car)", fr: "venir chercher quelqu'un" },
+             { en: "to learn something easily", fr: "apprendre (une langue, une habitude)" }],
+    ex: [["Pick up your toys, please.", "Ramasse tes jouets, s'il te plaît."],
+         ["I'll pick you up at eight.", "Je viendrai te chercher à huit heures."]],
+    sep: true, level: 1,
+    note: "Séparable obligatoire avec un pronom : « Pick me up ».",
+    quiz: [{ t: "gap", s: "___ your things and let's go.", a: ["pick up"] },
+           { t: "trad", q: "ramasser ; venir chercher quelqu'un", a: ["pick up"] }],
+  },
+  {
+    id: "put-off", v: "put off", ipa: "pʊt ɒf", fr: "reporter", fr2: "remettre à plus tard",
+    senses: [{ en: "to delay doing something", fr: "reporter" }],
+    ex: [["They put off the meeting until Monday.", "Ils ont reporté la réunion à lundi."],
+         ["Don't put it off any longer.", "Ne le remets plus à plus tard."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "They ___ the meeting until Monday.", a: ["put off"] },
+           { t: "trad", q: "reporter", a: ["put off"] }],
+  },
+  {
+    id: "carry-on", v: "carry on", ipa: "kæri ɒn", fr: "continuer",
+    senses: [{ en: "to continue doing something", fr: "continuer" }],
+    ex: [["Carry on, I'm listening.", "Continuez, je vous écoute."],
+         ["She carried on talking.", "Elle a continué de parler."]],
+    sep: false, level: 1,
+    note: "Suivi du verbe en -ing : « carry on talking ».",
+    quiz: [{ t: "gap", s: "She ___ talking as if nothing had happened.", a: ["carried on"] },
+           { t: "trad", q: "continuer", a: ["carry on"] }],
+  },
+  {
+    id: "set-off", v: "set off", ipa: "set ɒf", fr: "partir (en voyage)", fr2: "déclencher (une alarme)",
+    senses: [{ en: "to start a journey", fr: "partir" },
+             { en: "to make an alarm ring", fr: "déclencher" }],
+    ex: [["We set off early to avoid traffic.", "Nous sommes partis tôt pour éviter les embouteillages."],
+         ["The smoke set off the alarm.", "La fumée a déclenché l'alarme."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "We ___ early in the morning.", a: ["set off"] },
+           { t: "trad", q: "partir (en voyage) ; déclencher", a: ["set off"] }],
+  },
+  {
+    id: "hang-out", v: "hang out", ipa: "hæŋ aʊt", fr: "traîner", fr2: "passer du temps (avec)",
+    senses: [{ en: "to spend time relaxing", fr: "traîner, passer du temps" }],
+    ex: [["We hung out at the café all afternoon.", "On a traîné au café tout l'après-midi."],
+         ["Do you want to hang out this weekend?", "Tu veux qu'on traîne ensemble ce week-end ?"]],
+    sep: false, level: 1,
+    note: "Très courant à l'oral entre amis.",
+    quiz: [{ t: "gap", s: "We ___ at the park all afternoon.", a: ["hung out"] },
+           { t: "trad", q: "traîner, passer du temps avec", a: ["hang out"] }],
+  },
+  {
+    id: "sort-out", v: "sort out", ipa: "sɔːt aʊt", fr: "régler", fr2: "trier, résoudre",
+    senses: [{ en: "to solve a problem", fr: "régler, résoudre" },
+             { en: "to organise things", fr: "trier, mettre en ordre" }],
+    ex: [["We'll sort out the problem.", "Nous réglerons le problème."],
+         ["I need to sort out my paperwork.", "Je dois trier mes papiers."]],
+    sep: true, level: 1,
+    note: "Séparable : « Sort it out ».",
+    quiz: [{ t: "gap", s: "Don't worry, we'll ___ the problem together.", a: ["sort out"] },
+           { t: "trad", q: "régler ; trier", a: ["sort out"] }],
+  },
+  {
+    id: "check-in", v: "check in", ipa: "tʃek ɪn", fr: "s'enregistrer", fr2: "(hôtel, aéroport)",
+    senses: [{ en: "to register at a hotel or airport", fr: "s'enregistrer" }],
+    ex: [["We checked in at noon.", "Nous nous sommes enregistrés à midi."],
+         ["You can check in online.", "Tu peux t'enregistrer en ligne."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "We ___ at the hotel around three.", a: ["checked in"] },
+           { t: "trad", q: "s'enregistrer (hôtel, aéroport)", a: ["check in"] }],
+  },
+];
+
+/* ==================== Moteur de répétition (méthode des J) ==================== */
+
+const INTERVALS = [1, 3, 7, 14, 30, 60]; // J1, J3, J7, J14, J30, J60 (J0 = découverte)
+const STORE_KEY = "pvc_progress_v1";
+
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+}
+function fmtDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+
+type Entry = { d: string; rev: number; ok: number; ko: number; next: string; iv: number };
+type Progress = { disc: Record<string, Entry>; act: Record<string, number> };
+
+function loadProgress(): Progress {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && p.disc) return { disc: p.disc, act: p.act || {} };
+    }
+  } catch (e) { /* stockage indisponible : on repart de zéro */ }
+  return { disc: {}, act: {} };
+}
+function saveProgress(p: Progress) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
+}
+
+function statusOf(e: Entry | undefined): "acquis" | "en cours" | "à revoir" | undefined {
+  if (!e) return undefined;
+  if (e.next <= todayStr()) return "à revoir";
+  return e.iv >= INTERVALS.length ? "acquis" : "en cours";
+}
+
+function streakOf(act: Record<string, number>): number {
+  let s = 0;
+  let t = todayStr();
+  if (!act[t]) t = addDays(t, -1);
+  while (act[t]) { s++; t = addDays(t, -1); }
+  return s;
+}
+
+/* ==================== Utilitaires ==================== */
+
+function norm(s: string): string {
+  return s.toLowerCase()
+    .replace(/[’']/g, "'")
+    .replace(/[.,!?;:]/g, "")
+    .replace(/\bto\s+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+/* ---- Voix : chargement asynchrone + cache ---- */
+let CACHED_VOICES: SpeechSynthesisVoice[] = [];
+function refreshVoices() {
+  try {
+    if (window.speechSynthesis) CACHED_VOICES = window.speechSynthesis.getVoices();
+  } catch (e) { /* pas de synthèse sur cet appareil */ }
+}
+function pickVoice(lang: string): SpeechSynthesisVoice | null {
+  if (!CACHED_VOICES.length) refreshVoices();
+  const exact = CACHED_VOICES.filter((v) => v.lang.replace("_", "-") === lang);
+  if (exact.length) {
+    const gb = exact.find((v) => /UK|GB|British/i.test(v.name));
+    return gb || exact[0];
+  }
+  const base = CACHED_VOICES.find((v) => v.lang.replace("_", "-").startsWith(lang.slice(0, 2)));
+  return base || null;
+}
+
+function speakText(text: string, lang = "en-GB", rate = 0.95): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) { resolve(); return; }
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang;
+      u.rate = rate;
+      const v = pickVoice(lang);
+      if (v) u.voice = v;
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      u.onend = finish;
+      u.onerror = finish;
+      synth.speak(u);
+      // sécurité : si l'événement onend ne se déclenche jamais
+      setTimeout(finish, 2000 + text.length * 90);
+    } catch (e) { resolve(); }
+  });
+}
+function speak(text: string) { speakText(text, "en-GB"); }
+
+const speechRecognitionAvailable = (): boolean => {
+  try {
+    const w = window as unknown as Record<string, unknown>;
+    return !!(w.SpeechRecognition || w.webkitSpeechRecognition);
+  } catch (e) { return false; }
+};
+
+/* ==================== Icônes (SVG inline) ==================== */
+
+const Icon = ({ d, className = "w-6 h-6" }: { d: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <path d={d} />
+  </svg>
+);
+const ICONS = {
+  home: "M3 12 L12 3 L21 12 M5 10 V21 H10 V15 H14 V21 H19 V10",
+  book: "M4 5 A2 2 0 0 1 6 3 H20 V21 H6 A2 2 0 0 0 4 23 Z M4 19 A2 2 0 0 1 6 17 H20",
+  refresh: "M21 12 A9 9 0 1 1 18.4 5.6 M21 3 V9 H15",
+  chart: "M4 21 V13 M10 21 V4 M16 21 V10 M22 21 H2",
+  flame: "M12 2 C12 7 6 8 6 14 A6 6 0 0 0 18 14 C18 11 15 10 14.5 7 C13.5 8.5 12 8 12 2 Z",
+  sound: "M11 5 L6 9 H2 V15 H6 L11 19 Z M15.5 8.5 A5 5 0 0 1 15.5 15.5 M18.5 5.5 A9 9 0 0 1 18.5 18.5",
+  check: "M20 6 L9 17 L4 12",
+  x: "M18 6 L6 18 M6 6 L18 18",
+};
+
+/* ==================== Petits composants ==================== */
+
+const StatusBadge = ({ s }: { s: string }) => {
+  const map: Record<string, string> = {
+    "acquis": "bg-emerald-100 text-emerald-700",
+    "en cours": "bg-amber-100 text-amber-700",
+    "à revoir": "bg-rose-100 text-rose-700",
+    "à apprendre": "bg-slate-100 text-slate-600",
+  };
+  return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${map[s] || map["à apprendre"]}`}>{s}</span>;
+};
+
+const ProgressBar = ({ value, max, className = "" }: { value: number; max: number; className?: string }) => (
+  <div className={`w-full h-2.5 bg-slate-200 rounded-full overflow-hidden ${className}`}>
+    <div className="h-full bg-gradient-to-r from-indigo-500 to-violet-500 rounded-full transition-all duration-500"
+         style={{ width: `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%` }} />
+  </div>
+);
+
+/* ==================== Fiche détaillée ==================== */
+
+function Fiche({ verb, entry, onClose, onStart }: {
+  verb: Verb;
+  entry?: Entry;
+  onClose: () => void;
+  onStart: (id: string) => void;
+}) {
+  const st = statusOf(entry);
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
+           onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-extrabold text-slate-900">{verb.v}</h2>
+            <p className="text-sm text-slate-500 font-mono">/{verb.ipa}/</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={() => speak(verb.v)}
+                    className="p-2 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition"
+                    title="Écouter (voix du navigateur)">
+              <Icon d={ICONS.sound} className="w-5 h-5" />
+            </button>
+            <button onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+              <Icon d={ICONS.x} className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge s={st || "à apprendre"} />
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">Niveau {verb.level}</span>
+          <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${verb.sep ? "bg-sky-100 text-sky-700" : "bg-slate-100 text-slate-600"}`}>
+            {verb.sep ? "Séparable" : "Non séparable"}
+          </span>
+          {entry && (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+              Prochaine révision : {fmtDate(entry.next)}
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-2xl bg-indigo-50 p-4">
+          <p className="text-sm font-semibold text-indigo-900">🇫🇷 {verb.fr}</p>
+          {verb.fr2 && <p className="text-sm text-indigo-700 mt-1">Autres sens : {verb.fr2}</p>}
+        </div>
+
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Sens</h3>
+          <ul className="space-y-1.5">
+            {verb.senses.map((s, i) => (
+              <li key={i} className="text-sm text-slate-700">
+                <span className="font-semibold text-slate-900">{s.fr}</span>
+                <span className="text-slate-400"> · </span>
+                <span className="italic">{s.en}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Exemples</h3>
+          <ul className="space-y-2">
+            {verb.ex.map(([en, fr], i) => (
+              <li key={i} className="rounded-xl bg-slate-50 p-3">
+                <button onClick={() => speak(en)} className="flex items-start gap-2 text-left w-full group">
+                  <Icon d={ICONS.sound} className="w-4 h-4 mt-0.5 text-slate-400 group-hover:text-indigo-500 shrink-0" />
+                  <span>
+                    <span className="text-sm font-medium text-slate-900 block">{en}</span>
+                    <span className="text-sm text-slate-500 block">{fr}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {verb.note && (
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+            <p className="text-sm text-amber-800"><span className="font-bold">💡 Remarque : </span>{verb.note}</p>
+          </div>
+        )}
+
+        {!entry ? (
+          <button onClick={() => onStart(verb.id)}
+                  className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold text-base hover:bg-indigo-700 active:scale-[0.98] transition">
+            Commencer à apprendre (J0)
+          </button>
+        ) : (
+          <div className="text-center text-sm text-slate-500">
+            Découvert le {fmtDate(entry.d)} · {entry.ok} bonne(s) réponse(s), {entry.ko} erreur(s)
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ==================== Séance d'exercices écrits ==================== */
+
+type Question = {
+  verbId: string;
+  verb: string;
+  type: "gap" | "trad";
+  prompt: string;
+  hint: string;
+  answers: string[];
+  example: Ex;
+  note?: string;
+};
+
+function buildQuestions(verbIds: string[], max = 12): Question[] {
+  const qs: Question[] = [];
+  verbIds.forEach((id) => {
+    const v = VERBS.find((x) => x.id === id);
+    if (!v) return;
+    v.quiz.forEach((qz) => {
+      if (qz.t === "gap") {
+        qs.push({ verbId: v.id, verb: v.v, type: "gap", prompt: qz.s || "", hint: v.fr, answers: qz.a, example: v.ex[0], note: v.note });
+      } else {
+        qs.push({ verbId: v.id, verb: v.v, type: "trad", prompt: `Comment dit-on en anglais : « ${qz.q} » ?`, hint: "", answers: qz.a, example: v.ex[0], note: v.note });
+      }
+    });
+  });
+  return shuffle(qs).slice(0, max);
+}
+
+function QuizSession({ title, questions, progress, onAnswer, onExit }: {
+  title: string;
+  questions: Question[];
+  progress: Progress;
+  onAnswer: (verbId: string, correct: boolean) => void;
+  onExit: () => void;
+}) {
+  const [idx, setIdx] = useState(0);
+  const [input, setInput] = useState("");
+  const [fb, setFb] = useState<null | { correct: boolean; answer: string }>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const q = questions[idx];
+  const done = idx >= questions.length;
+  const resultsRef = useRef<{ ok: number; ko: number }>({ ok: 0, ko: 0 });
+
+  useEffect(() => { if (!fb) inputRef.current?.focus(); }, [idx, fb]);
+
+  const check = () => {
+    if (fb || !q) return;
+    const correct = q.answers.some((a) => norm(a) === norm(input));
+    setFb({ correct, answer: q.answers[0] });
+    resultsRef.current[correct ? "ok" : "ko"]++;
+    onAnswer(q.verbId, correct);
+  };
+  const next = () => {
+    setFb(null);
+    setInput("");
+    setIdx((i) => i + 1);
+  };
+
+  if (done) {
+    const { ok, ko } = resultsRef.current;
+    const total = ok + ko;
+    return (
+      <div className="p-5 space-y-6 text-center">
+        <div className="text-6xl">{ok > ko ? "🎉" : "💪"}</div>
+        <h2 className="text-2xl font-extrabold text-slate-900">Séance terminée !</h2>
+        <div className="flex justify-center gap-4">
+          <div className="rounded-2xl bg-emerald-50 px-6 py-4">
+            <p className="text-3xl font-extrabold text-emerald-600">{ok}</p>
+            <p className="text-xs font-semibold text-emerald-700 uppercase">Réussies</p>
+          </div>
+          <div className="rounded-2xl bg-rose-50 px-6 py-4">
+            <p className="text-3xl font-extrabold text-rose-500">{ko}</p>
+            <p className="text-xs font-semibold text-rose-600 uppercase">Erreurs</p>
+          </div>
+        </div>
+        <p className="text-sm text-slate-500">
+          Les résultats sont enregistrés. Le calendrier de révision (J1, J3, J7…) a été mis à jour.
+        </p>
+        <button onClick={onExit} className="w-full py-3.5 rounded-2xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 transition">
+          Retour à l'accueil
+        </button>
+      </div>
+    );
+  }
+
+  const entry = progress.disc[q.verbId];
+  return (
+    <div className="p-5 space-y-5">
+      <div className="flex items-center justify-between">
+        <button onClick={onExit} className="text-sm text-slate-500 hover:text-slate-800 font-medium">✕ Quitter</button>
+        <span className="text-sm font-semibold text-slate-500">{idx + 1} / {questions.length}</span>
+      </div>
+      <ProgressBar value={idx} max={questions.length} />
+
+      <div className="rounded-3xl border border-slate-200 bg-white p-5 space-y-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wide text-indigo-500">
+            {q.type === "gap" ? "Complétez la phrase" : "Traduisez"}
+          </span>
+          {entry && <StatusBadge s={statusOf(entry) || "à apprendre"} />}
+        </div>
+        <p className="text-lg font-semibold text-slate-900 leading-relaxed">{q.prompt}</p>
+        {q.hint && <p className="text-sm text-slate-500">🇫🇷 {q.hint}</p>}
+
+        <input
+          ref={inputRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") (fb ? next() : check()); }}
+          disabled={!!fb}
+          placeholder="Votre réponse en anglais…"
+          className="w-full rounded-2xl border-2 border-slate-200 focus:border-indigo-400 focus:outline-none px-4 py-3 text-base transition"
+        />
+
+        {!fb ? (
+          <div className="flex gap-2">
+            <button onClick={check} className="flex-1 py-3 rounded-2xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 active:scale-[0.98] transition">
+              Vérifier
+            </button>
+            <button onClick={() => { setFb({ correct: false, answer: q.answers[0] }); resultsRef.current.ko++; onAnswer(q.verbId, false); }}
+                    className="px-4 py-3 rounded-2xl bg-slate-100 text-slate-600 font-semibold text-sm hover:bg-slate-200 transition">
+              Je ne sais pas
+            </button>
+          </div>
+        ) : (
+          <div className={`rounded-2xl p-4 space-y-2 ${fb.correct ? "bg-emerald-50" : "bg-rose-50"}`}>
+            <p className={`font-bold flex items-center gap-2 ${fb.correct ? "text-emerald-700" : "text-rose-600"}`}>
+              <Icon d={fb.correct ? ICONS.check : ICONS.x} className="w-5 h-5" />
+              {fb.correct ? "Bonne réponse !" : "Pas tout à fait."}
+            </p>
+            {!fb.correct && <p className="text-sm text-slate-800">Réponse : <span className="font-bold">{fb.answer}</span></p>}
+            <p className="text-sm text-slate-700">{q.example[0]}<br /><span className="text-slate-500">{q.example[1]}</span></p>
+            {q.note && <p className="text-xs text-amber-700">💡 {q.note}</p>}
+            <button onClick={next} className="w-full mt-1 py-2.5 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition">
+              Question suivante
+            </button>
+          </div>
+        )}
+      </div>
+      <p className="text-center text-xs text-slate-400">Les accents et la ponctuation ne comptent pas.</p>
+    </div>
+  );
+}
+
+/* ==================== Mode voiture (réponse à la voix, sans cliquer) ==================== */
+
+type CarQ = {
+  verbId: string;
+  dir: "fr2en" | "en2fr";
+  prompt: string;
+  promptLang: "fr" | "en";
+  answers: string[];
+  answerLang: "fr" | "en";
+  answerDisplay: string;
+  example: Ex;
+};
+
+function buildCarQuestions(verbIds: string[], max = 10): CarQ[] {
+  const qs: CarQ[] = [];
+  verbIds.forEach((id) => {
+    const v = VERBS.find((x) => x.id === id);
+    if (!v) return;
+    const trad = v.quiz.find((q) => q.t === "trad");
+    if (trad) {
+      qs.push({ verbId: v.id, dir: "fr2en", prompt: `Comment dit-on en anglais : ${trad.q} ?`, promptLang: "fr", answers: trad.a, answerLang: "en", answerDisplay: v.v, example: v.ex[0] });
+    }
+    qs.push({ verbId: v.id, dir: "en2fr", prompt: `What does "${v.v}" mean?`, promptLang: "en", answers: [v.fr], answerLang: "fr", answerDisplay: v.fr, example: v.ex[0] });
+  });
+  return shuffle(qs).slice(0, max);
+}
+
+function CarMode({ questions, onAnswer, onExit }: {
+  questions: CarQ[];
+  onAnswer: (verbId: string, correct: boolean) => void;
+  onExit: () => void;
+}) {
+  const [idx, setIdx] = useState(0);
+  const [phase, setPhase] = useState<"listening" | "feedback" | "done">("listening");
+  const [heard, setHeard] = useState("");
+  const [fb, setFb] = useState<null | { correct: boolean; answer: string }>(null);
+  const [slow, setSlow] = useState(false);
+  const [noMic, setNoMic] = useState(false);
+  const [typed, setTyped] = useState("");
+  const scoreRef = useRef({ ok: 0, ko: 0 });
+  const genRef = useRef(0);
+  const missRef = useRef(0);
+  const recRef = useRef<{ abort?: () => void } | null>(null);
+  const slowRef = useRef(false);
+
+  const stopEverything = () => {
+    genRef.current++;
+    try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
+    try { window.speechSynthesis?.cancel(); } catch (e) { /* ignore */ }
+  };
+  const exit = () => { stopEverything(); onExit(); };
+
+  useEffect(() => () => stopEverything(), []);
+
+  const startListening = (i: number, gen: number) => {
+    const qq = questions[i];
+    if (!qq) return;
+    if (!speechRecognitionAvailable()) { setNoMic(true); return; }
+    try {
+      const w = window as unknown as Record<string, unknown>;
+      const SR = (w.SpeechRecognition || w.webkitSpeechRecognition) as new () => any;
+      try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
+      const rec = new SR();
+      rec.lang = qq.answerLang === "en" ? "en-GB" : "fr-FR";
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+      let got = false;
+      rec.onresult = (ev: any) => {
+        if (gen !== genRef.current) return;
+        got = true;
+        const alts: string[] = [];
+        for (let k = 0; k < ev.results[0].length; k++) alts.push(ev.results[0][k].transcript || "");
+        handleUtterance(i, alts);
+      };
+      rec.onerror = () => { /* no-speech, not-allowed… géré dans onend */ };
+      rec.onend = () => {
+        if (gen !== genRef.current || got) return;
+        missRef.current += 1;
+        if (missRef.current <= 2) {
+          startListening(i, gen);
+        } else {
+          handleUtterance(i, [""]);
+        }
+      };
+      recRef.current = rec;
+      rec.start();
+    } catch (e) { setNoMic(true); }
+  };
+
+  const askQuestion = async (i: number, slowRate: boolean) => {
+    const qq = questions[i];
+    if (!qq) {
+      setPhase("done");
+      const { ok, ko } = scoreRef.current;
+      await speakText(`Séance terminée. Score : ${ok} sur ${ok + ko}.`, "fr-FR", 0.95);
+      return;
+    }
+    const gen = ++genRef.current;
+    missRef.current = 0;
+    setIdx(i);
+    setPhase("listening");
+    setFb(null);
+    setHeard("");
+    await speakText(qq.prompt, qq.promptLang === "fr" ? "fr-FR" : "en-GB", slowRate ? 0.72 : 0.95);
+    if (gen !== genRef.current) return;
+    startListening(i, gen);
+  };
+
+  const markAnswer = async (i: number, correct: boolean) => {
+    const qq = questions[i];
+    scoreRef.current[correct ? "ok" : "ko"]++;
+    onAnswer(qq.verbId, correct);
+    setFb({ correct, answer: qq.answerDisplay });
+    setPhase("feedback");
+    const praise = ["Correct !", "Well done !", "Bravo !", "Excellent !"][Math.floor(Math.random() * 4)];
+    if (correct) {
+      await speakText(`${praise} ${qq.example[0]}`, "en-GB", slowRef.current ? 0.75 : 0.95);
+    } else {
+      if (qq.answerLang === "en") {
+        await speakText(`Almost. The answer is: ${qq.answerDisplay}.`, "en-GB", slowRef.current ? 0.75 : 0.95);
+      } else {
+        await speakText(`Presque. La réponse était : ${qq.answerDisplay}.`, "fr-FR", 0.95);
+      }
+      await speakText(qq.example[0], "en-GB", slowRef.current ? 0.75 : 0.95);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    askQuestion(i + 1, slowRef.current);
+  };
+
+  const handleUtterance = (i: number, alts: string[]) => {
+    const qq = questions[i];
+    if (!qq) return;
+    const t = alts[0] || "";
+    setHeard(t);
+    const n = norm(t);
+    if (!n) { markAnswer(i, false); return; }
+    if (/(repete|répète|repeat|encore une fois)/.test(n)) { askQuestion(i, slowRef.current); return; }
+    if (/(plus lentement|lentement|slower|slow down)/.test(n)) { slowRef.current = true; setSlow(true); askQuestion(i, true); return; }
+    if (/(passe|pass|skip|suivant|next question)/.test(n)) { markAnswer(i, false); return; }
+    if (/(arrete|arrête|stop|quitte|termine)/.test(n)) { setPhase("done"); speakText("Séance arrêtée. Bonne route !", "fr-FR"); return; }
+    if (/(indice|aide|hint)/.test(n)) {
+      const first = qq.answers[0].split(" ")[0];
+      speakText(qq.answerLang === "en" ? `Hint: it starts with ${first}.` : `Indice : cela commence par ${first}.`, qq.answerLang === "en" ? "en-GB" : "fr-FR")
+        .then(() => startListening(i, genRef.current));
+      return;
+    }
+    const answers = qq.answers.map(norm).filter(Boolean);
+    let correct = false;
+    for (const a of answers) {
+      if (qq.answerLang === "en") {
+        if (n === a || n.includes(a)) { correct = true; break; }
+      } else {
+        if (n === a || n.includes(a) || (n.length >= 4 && a.includes(n))) { correct = true; break; }
+      }
+    }
+    if (!correct && alts.length > 1) {
+      correct = alts.slice(1).some((alt) => {
+        const na = norm(alt);
+        return answers.some((a) => (qq.answerLang === "en" ? (na === a || na.includes(a)) : (na === a || na.includes(a) || (na.length >= 4 && a.includes(na)))));
+      });
+    }
+    markAnswer(i, correct);
+  };
+
+  // Lancement automatique de la première question
+  useEffect(() => { askQuestion(0, false); /* eslint-disable-next-line */ }, []);
+
+  const { ok, ko } = scoreRef.current;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
+      <div className="flex items-center justify-between px-5 pt-5">
+        <span className="text-lg font-bold">🚗 Mode voiture</span>
+        <button onClick={exit} className="px-4 py-2 rounded-full bg-white/10 text-sm font-semibold hover:bg-white/20 transition">
+          Terminer
+        </button>
+      </div>
+
+      {phase !== "done" && (
+        <div className="flex-1 flex flex-col items-center justify-center px-6 text-center gap-6">
+          <div className="text-7xl">{phase === "listening" ? "🎙️" : fb?.correct ? "✅" : "❌"}</div>
+          {phase === "listening" && (
+            <>
+              <p className="text-xl font-semibold text-slate-300 animate-pulse">Je vous écoute…</p>
+              <p className="text-xs text-slate-500">Commandes vocales : « Répète », « Plus lentement », « Indice », « Passe », « Arrête »</p>
+            </>
+          )}
+          {phase === "feedback" && fb && (
+            <>
+              <p className={`text-2xl font-extrabold ${fb.correct ? "text-emerald-400" : "text-rose-400"}`}>
+                {fb.correct ? "Correct !" : "Presque !"}
+              </p>
+              {!fb.correct && <p className="text-xl font-bold">Réponse : {fb.answer}</p>}
+            </>
+          )}
+          {heard && <p className="text-base text-slate-400 italic">« {heard} »</p>}
+
+          {noMic && (
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-sm text-amber-200 space-y-3">
+              <p>🎙️ La reconnaissance vocale n'est pas disponible ici. Utilisez Chrome sur Android (elle y est gratuite), ou répondez ci-dessous à l'écrit.</p>
+              <div className="flex gap-2">
+                <input value={typed} onChange={(e) => setTyped(e.target.value)}
+                       placeholder="Réponse écrite…"
+                       className="flex-1 rounded-xl bg-slate-800 border border-slate-600 px-3 py-2 text-white" />
+                <button onClick={() => { handleUtterance(idx, [typed]); setTyped(""); }}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 font-semibold">OK</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {phase === "done" && (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="text-6xl">🏁</p>
+          <p className="text-2xl font-extrabold">Séance terminée</p>
+          <p className="text-lg text-slate-300">{ok} réussie(s) · {ko} erreur(s)</p>
+          <button onClick={exit} className="mt-4 px-8 py-3 rounded-2xl bg-indigo-600 font-bold hover:bg-indigo-500 transition">
+            Retour à l'application
+          </button>
+        </div>
+      )}
+
+      {phase !== "done" && (
+        <div className="pb-8 text-center text-sm text-slate-500">
+          Question {Math.min(idx + 1, questions.length)} / {questions.length} · ✅ {ok} · ❌ {ko}
+          {slow && <span className="ml-2 text-amber-400">· rythme lent</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ==================== Application principale ==================== */
+
+function App() {
+  const [progress, setProgress] = useState<Progress>(loadProgress);
+  const [tab, setTab] = useState<"home" | "learn" | "revise" | "stats">("home");
+  const [ficheId, setFicheId] = useState<string | null>(null);
+  const [session, setSession] = useState<null | { title: string; questions: Question[] }>(null);
+  const [carMode, setCarMode] = useState(false);
+
+  useEffect(() => { saveProgress(progress); }, [progress]);
+
+  // Préchargement des voix (Chrome les charge de façon asynchrone)
+  useEffect(() => {
+    refreshVoices();
+    try {
+      window.speechSynthesis?.addEventListener?.("voiceschanged", refreshVoices);
+      return () => window.speechSynthesis?.removeEventListener?.("voiceschanged", refreshVoices);
+    } catch (e) { /* pas de synthèse */ }
+  }, []);
+
+  const today = todayStr();
+  const discovered = VERBS.filter((v) => progress.disc[v.id]);
+  const due = discovered.filter((v) => progress.disc[v.id].next <= today);
+  const acquired = discovered.filter((v) => (progress.disc[v.id].iv >= INTERVALS.length));
+  const nextNew = VERBS.filter((v) => !progress.disc[v.id]).slice(0, 5);
+  const streak = streakOf(progress.act);
+  const totalRev = Object.values(progress.disc).reduce((s, e) => s + e.rev, 0);
+  const totalOk = Object.values(progress.disc).reduce((s, e) => s + e.ok, 0);
+  const successRate = totalRev > 0 ? Math.round((totalOk / totalRev) * 100) : null;
+
+  const touch = (p: Progress): Progress => {
+    const act = { ...p.act, [today]: (p.act[today] || 0) + 1 };
+    return { ...p, act };
+  };
+
+  const discover = (id: string) => {
+    setProgress((p) => {
+      if (p.disc[id]) return p;
+      const disc = { ...p.disc, [id]: { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 } };
+      return touch({ ...p, disc });
+    });
+    setFicheId(null);
+  };
+
+  const recordAnswer = (verbId: string, correct: boolean) => {
+    setProgress((p) => {
+      const e = p.disc[verbId];
+      if (!e) return touch(p);
+      const iv = correct ? Math.min(e.iv + 1, INTERVALS.length) : 0;
+      const next = addDays(today, INTERVALS[Math.min(iv, INTERVALS.length - 1)]);
+      return touch({
+        ...p,
+        disc: { ...p.disc, [verbId]: { ...e, rev: e.rev + 1, ok: e.ok + (correct ? 1 : 0), ko: e.ko + (correct ? 0 : 1), iv, next } },
+      });
+    });
+  };
+
+  const startQuiz = (verbIds: string[], title: string) => {
+    const questions = buildQuestions(verbIds, 12);
+    if (questions.length === 0) return;
+    setSession({ title, questions });
+  };
+
+  const ficheVerb = ficheId ? VERBS.find((v) => v.id === ficheId) : null;
+
+  /* ---------- Séance en cours ---------- */
+  if (session) {
+    return (
+      <div className="max-w-md mx-auto min-h-screen bg-slate-50">
+        <QuizSession title={session.title} questions={session.questions} progress={progress}
+                     onAnswer={recordAnswer} onExit={() => setSession(null)} />
+      </div>
+    );
+  }
+
+  /* ---------- Mode voiture ---------- */
+  if (carMode) {
+    const pool = discovered.length > 0 ? discovered.map((v) => v.id) : VERBS.map((v) => v.id);
+    return (
+      <CarMode questions={buildCarQuestions(pool, 10)} onAnswer={recordAnswer}
+               onExit={() => setCarMode(false)} />
+    );
+  }
+
+  const navItems: { key: typeof tab; label: string; icon: string }[] = [
+    { key: "home", label: "Accueil", icon: ICONS.home },
+    { key: "learn", label: "Apprendre", icon: ICONS.book },
+    { key: "revise", label: "Réviser", icon: ICONS.refresh },
+    { key: "stats", label: "Stats", icon: ICONS.chart },
+  ];
+
+  return (
+    <div className="max-w-md mx-auto min-h-screen bg-slate-50 pb-24">
+      {/* En-tête */}
+      <header className="bg-gradient-to-br from-indigo-600 to-violet-600 text-white px-5 pt-6 pb-5 rounded-b-3xl">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">Phrasal Verbs Coach</h1>
+            <p className="text-indigo-200 text-sm">Anglais britannique · 0 € · 100 % local</p>
+          </div>
+          <div className="flex items-center gap-1 bg-white/15 rounded-full px-3 py-1.5">
+            <Icon d={ICONS.flame} className="w-4 h-4 text-orange-300" />
+            <span className="font-bold text-sm">{streak} j</span>
+          </div>
+        </div>
+        <div className="mt-4">
+          <div className="flex justify-between text-xs text-indigo-200 mb-1.5">
+            <span>Socle : {discovered.length} / {VERBS.length} verbes de l'échantillon</span>
+            <span>{acquired.length} acquis</span>
+          </div>
+          <div className="h-2 bg-white/20 rounded-full overflow-hidden">
+            <div className="h-full bg-white rounded-full transition-all duration-500"
+                 style={{ width: `${VERBS.length ? (discovered.length / VERBS.length) * 100 : 0}%` }} />
+          </div>
+        </div>
+      </header>
+
+      {/* ---------- ACCUEIL ---------- */}
+      {tab === "home" && (
+        <main className="p-5 space-y-4">
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+              <p className="text-2xl font-extrabold text-rose-500">{due.length}</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase leading-tight">À réviser aujourd'hui</p>
+            </div>
+            <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+              <p className="text-2xl font-extrabold text-emerald-500">{acquired.length}</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase leading-tight">Verbes acquis</p>
+            </div>
+            <div className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-center">
+              <p className="text-2xl font-extrabold text-indigo-500">{discovered.length}</p>
+              <p className="text-[11px] font-semibold text-slate-500 uppercase leading-tight">Verbes découverts</p>
+            </div>
+          </div>
+
+          {due.length > 0 && (
+            <button onClick={() => startQuiz(due.map((v) => v.id), "Révision du jour")}
+                    className="w-full bg-gradient-to-r from-rose-500 to-orange-500 text-white rounded-2xl p-4 text-left shadow-md active:scale-[0.99] transition">
+              <p className="font-bold text-lg">🔁 Réviser maintenant</p>
+              <p className="text-rose-100 text-sm">{due.length} verbe(s) arrivés à échéance</p>
+            </button>
+          )}
+
+          {nextNew.length > 0 && (
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+              <p className="font-bold text-slate-900 mb-1">🆕 Nouveaux verbes à découvrir</p>
+              <p className="text-sm text-slate-500 mb-3">Prochains de la liste : {nextNew.map((v) => v.v).join(", ")}</p>
+              <button onClick={() => setTab("learn")}
+                      className="w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100 transition">
+                Ouvrir les fiches
+              </button>
+            </div>
+          )}
+
+          <button onClick={() => setCarMode(true)}
+                  className="w-full bg-gradient-to-r from-slate-900 to-slate-700 text-white rounded-2xl p-4 text-left shadow-md active:scale-[0.99] transition">
+            <p className="font-bold text-lg">🚗 Mode voiture</p>
+            <p className="text-slate-300 text-sm">Répondez à la voix, sans toucher l'écran</p>
+          </button>
+
+          <button onClick={() => startQuiz(discovered.map((v) => v.id), "Entraînement libre")}
+                  disabled={discovered.length === 0}
+                  className="w-full bg-white rounded-2xl p-4 text-left shadow-sm border border-slate-100 disabled:opacity-50 active:scale-[0.99] transition">
+            <p className="font-bold text-slate-900">✍️ S'entraîner (exercices écrits)</p>
+            <p className="text-sm text-slate-500">Mélange de traductions et de phrases à compléter</p>
+          </button>
+
+          <div className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-600">
+            <p className="font-semibold text-slate-800 mb-1">📌 Version socle (V1)</p>
+            Échantillon de {VERBS.length} verbes du niveau 1. Les 500 verbes, le professeur vocal et le mode conduite arrivent dans les prochaines étapes.
+          </div>
+        </main>
+      )}
+
+      {/* ---------- APPRENDRE ---------- */}
+      {tab === "learn" && (
+        <main className="p-5 space-y-3">
+          <h2 className="text-lg font-extrabold text-slate-900">Mes phrasal verbs</h2>
+          <p className="text-sm text-slate-500 -mt-2">Touchez un verbe pour ouvrir sa fiche détaillée.</p>
+          {VERBS.map((v) => {
+            const e = progress.disc[v.id];
+            const st = statusOf(e);
+            return (
+              <button key={v.id} onClick={() => setFicheId(v.id)}
+                      className="w-full bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 truncate">{v.v}</p>
+                  <p className="text-sm text-slate-500 truncate">{v.fr}</p>
+                </div>
+                <div className="shrink-0">
+                  <StatusBadge s={st || "à apprendre"} />
+                </div>
+              </button>
+            );
+          })}
+        </main>
+      )}
+
+      {/* ---------- RÉVISER ---------- */}
+      {tab === "revise" && (
+        <main className="p-5 space-y-3">
+          <h2 className="text-lg font-extrabold text-slate-900">Révisions</h2>
+          {due.length === 0 ? (
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-100 text-center space-y-2">
+              <p className="text-4xl">✅</p>
+              <p className="font-bold text-slate-900">Rien à réviser aujourd'hui</p>
+              <p className="text-sm text-slate-500">
+                Le calendrier J1, J3, J7, J14, J30, J60 vous préviendra dès qu'un verbe arrive à échéance.
+              </p>
+              {discovered.length > 0 && (
+                <button onClick={() => startQuiz(discovered.map((v) => v.id), "Entraînement libre")}
+                        className="mt-2 w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100 transition">
+                  S'entraîner quand même
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <button onClick={() => startQuiz(due.map((v) => v.id), "Révision du jour")}
+                      className="w-full bg-gradient-to-r from-rose-500 to-orange-500 text-white rounded-2xl p-4 font-bold shadow-md active:scale-[0.99] transition">
+                🔁 Lancer la révision ({due.length})
+              </button>
+              {due.map((v) => (
+                <div key={v.id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between">
+                  <div>
+                    <p className="font-bold text-slate-900">{v.v}</p>
+                    <p className="text-sm text-slate-500">Prévue le {fmtDate(progress.disc[v.id].next)}</p>
+                  </div>
+                  <StatusBadge s="à revoir" />
+                </div>
+              ))}
+            </>
+          )}
+        </main>
+      )}
+
+      {/* ---------- STATS ---------- */}
+      {tab === "stats" && (
+        <main className="p-5 space-y-4">
+          <h2 className="text-lg font-extrabold text-slate-900">Statistiques</h2>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+              <p className="text-3xl font-extrabold text-indigo-600">{discovered.length}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase">Découverts</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+              <p className="text-3xl font-extrabold text-emerald-600">{acquired.length}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase">Acquis</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+              <p className="text-3xl font-extrabold text-violet-600">{totalRev}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase">Révisions faites</p>
+            </div>
+            <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+              <p className="text-3xl font-extrabold text-orange-500">{successRate === null ? "–" : `${successRate}%`}</p>
+              <p className="text-xs font-semibold text-slate-500 uppercase">Taux de réussite</p>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+            <p className="font-bold text-slate-900 mb-3 text-sm">Progression par niveau</p>
+            {Array.from(new Set(VERBS.map((v) => v.level))).map((lv) => {
+              const lvVerbs = VERBS.filter((v) => v.level === lv);
+              const lvDisc = lvVerbs.filter((v) => progress.disc[v.id]).length;
+              return (
+                <div key={lv} className="mb-3 last:mb-0">
+                  <div className="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+                    <span>Niveau {lv}</span><span>{lvDisc} / {lvVerbs.length}</span>
+                  </div>
+                  <ProgressBar value={lvDisc} max={lvVerbs.length} />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+            <p className="font-bold text-slate-900 mb-3 text-sm">7 derniers jours</p>
+            <div className="flex items-end justify-between gap-2 h-20">
+              {Array.from({ length: 7 }).map((_, i) => {
+                const day = addDays(today, i - 6);
+                const count = progress.act[day] || 0;
+                const max = Math.max(1, ...Object.values(progress.act));
+                return (
+                  <div key={day} className="flex-1 flex flex-col items-center gap-1">
+                    <div className="w-full bg-gradient-to-t from-indigo-500 to-violet-400 rounded-t-md transition-all"
+                         style={{ height: `${Math.max(4, (count / max) * 60)}px`, opacity: count ? 1 : 0.25 }} />
+                    <span className="text-[10px] text-slate-400">{day.slice(8)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ---------- Navigation basse ---------- */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200">
+        <div className="max-w-md mx-auto flex">
+          {navItems.map((n) => (
+            <button key={n.key} onClick={() => setTab(n.key)}
+                    className={`relative flex-1 flex flex-col items-center gap-0.5 py-2.5 transition ${tab === n.key ? "text-indigo-600" : "text-slate-400"}`}>
+              <Icon d={n.icon} className="w-6 h-6" />
+              <span className="text-[11px] font-semibold">{n.label}</span>
+              {n.key === "revise" && due.length > 0 && (
+                <span className="absolute top-1 right-1/2 translate-x-4 w-4 h-4 bg-rose-500 text-white text-[10px] rounded-full flex items-center justify-center">{due.length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {/* ---------- Fiche ---------- */}
+      {ficheVerb && (
+        <Fiche verb={ficheVerb} entry={progress.disc[ficheVerb.id]}
+               onClose={() => setFicheId(null)} onStart={discover} />
+      )}
+    </div>
+  );
+}
+</script>
+<script>
+  (function () {
+    var src = document.getElementById("app-src").textContent;
+    try {
+      var out = Babel.transform(src, {
+        filename: "app.tsx",
+        presets: [["typescript", { isTSX: true, allExtensions: true }], ["react", {}]]
+      }).code;
+      new Function("React", "ReactDOM", out + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));")(React, ReactDOM);
+    } catch (e) {
+      document.getElementById("root").innerHTML =
+        '<p style="padding:20px;font-family:sans-serif">Erreur de chargement : ' + e.message + "</p>";
+    }
+  })();
+</script>
+</body>
+</html>
