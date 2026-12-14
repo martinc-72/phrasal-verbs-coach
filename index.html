@@ -5,6 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <title>Phrasal Verbs Coach</title>
+<script>
+/* PWA : manifeste + icône générés localement, puis enregistrement du service worker */
+(function () {
+  var icon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='#4f46e5'/><rect x='90' y='150' width='330' height='40' rx='20' fill='#ffffff'/><rect x='90' y='240' width='250' height='40' rx='20' fill='#c7d2fe'/><rect x='90' y='330' width='300' height='40' rx='20' fill='#ffffff'/></svg>";
+  var manifest = {
+    name: "Phrasal Verbs Coach",
+    short_name: "PVC",
+    description: "Apprenez les 500 phrasal verbs de l'anglais britannique",
+    lang: "fr",
+    id: "phrasal-verbs-coach",
+    start_url: location.origin + location.pathname,
+    scope: location.origin + "/phrasal-verbs-coach/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#f8fafc",
+    theme_color: "#4f46e5",
+    icons: [{
+      src: "data:image/svg+xml," + encodeURIComponent(icon),
+      sizes: "any",
+      type: "image/svg+xml",
+      purpose: "any maskable"
+    }]
+  };
+  var link = document.createElement("link");
+  link.rel = "manifest";
+  link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+  document.head.appendChild(link);
+})();
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* hors connexion pas encore prêt */ });
+  });
+}
+</script>
 <script src="https://cdn.tailwindcss.com"></script>
 <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
