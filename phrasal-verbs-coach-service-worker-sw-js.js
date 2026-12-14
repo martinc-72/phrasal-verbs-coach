@@ -1,5 +1,5 @@
 /* Phrasal Verbs Coach — service worker (fonctionnement hors connexion) */
-const CACHE = "pvc-v9";
+const CACHE = "pvc-v10";
 const ASSETS = [
   "./",
   "./index.html",
