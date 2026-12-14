@@ -1,4 +1,60 @@
-import React, { useEffect, useMemo, useState, useRef } from "react";
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<title>Phrasal Verbs Coach</title>
+<script>
+/* PWA : manifeste + icône générés localement, puis enregistrement du service worker */
+(function () {
+  var icon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='#4f46e5'/><rect x='90' y='150' width='330' height='40' rx='20' fill='#ffffff'/><rect x='90' y='240' width='250' height='40' rx='20' fill='#c7d2fe'/><rect x='90' y='330' width='300' height='40' rx='20' fill='#ffffff'/></svg>";
+  var manifest = {
+    name: "Phrasal Verbs Coach",
+    short_name: "PVC",
+    description: "Apprenez les 500 phrasal verbs de l'anglais britannique",
+    lang: "fr",
+    id: "phrasal-verbs-coach",
+    start_url: location.origin + location.pathname,
+    scope: location.origin + "/phrasal-verbs-coach/",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#f8fafc",
+    theme_color: "#4f46e5",
+    icons: [{
+      src: "data:image/svg+xml," + encodeURIComponent(icon),
+      sizes: "any",
+      type: "image/svg+xml",
+      purpose: "any maskable"
+    }]
+  };
+  var link = document.createElement("link");
+  link.rel = "manifest";
+  link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
+  document.head.appendChild(link);
+})();
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* hors connexion pas encore prêt */ });
+  });
+}
+</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<noscript>Activez JavaScript pour utiliser l'application.</noscript>
+<script type="text/plain" id="app-src">
+
+const { useEffect, useMemo, useState, useRef } = React;
 
 /* ============================================================
    Fait par Martin CATTEAU avec Vibe !
@@ -8,7 +64,7 @@ import React, { useEffect, useMemo, useState, useRef } from "react";
    pour ajouter les 500 verbes, on complète uniquement VERBS.
    ============================================================ */
 
-const APP_VERSION = "v1.11";
+const APP_VERSION = "v1.12";
 
 type Sense = { en: string; fr: string };
 type Ex = [string, string];
@@ -25,504 +81,133 @@ type Verb = {
   sep: boolean;         // séparable ?
   note?: string;        // remarques d'usage
   level: number;
+  ctype?: string;       // type de construction (base de référence)
   quiz: Quiz[];
 };
 
-const VERBS: Verb[] = [
-  {
-    id: "get-up", v: "get up", ipa: "ˌɡet ˈʌp", fr: "se lever", fr2: "sortir du lit",
-    senses: [{ en: "to leave your bed", fr: "se lever (le matin)" }],
-    ex: [["I get up at seven every morning.", "Je me lève à sept heures tous les matins."],
-         ["She got up early to catch the train.", "Elle s'est levée tôt pour attraper le train."]],
-    sep: true, level: 1,
-    note: "Séparable : « Get the children up » (faire lever les enfants).",
-    quiz: [{ t: "gap", s: "I ___ at seven every morning.", a: ["get up"] },
-           { t: "trad", q: "se lever (le matin)", a: ["get up"] }],
-  },
-  {
-    id: "wake-up", v: "wake up", ipa: "weɪk ʌp", fr: "se réveiller",
-    senses: [{ en: "to stop sleeping", fr: "se réveiller" }],
-    ex: [["I woke up at six.", "Je me suis réveillé à six heures."],
-         ["Don't wake the baby up.", "Ne réveille pas le bébé."]],
-    sep: true, level: 1,
-    note: "Séparable : « Wake him up » (réveille-le).",
-    quiz: [{ t: "gap", s: "I ___ at six this morning.", a: ["woke up"] },
-           { t: "trad", q: "se réveiller", a: ["wake up"] }],
-  },
-  {
-    id: "sit-down", v: "sit down", ipa: "sɪt daʊn", fr: "s'asseoir",
-    senses: [{ en: "to move into a sitting position", fr: "s'asseoir" }],
-    ex: [["Please sit down.", "Asseyez-vous, je vous en prie."],
-         ["He sat down next to me.", "Il s'est assis à côté de moi."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Please ___ and make yourself comfortable.", a: ["sit down"] },
-           { t: "trad", q: "s'asseoir", a: ["sit down"] }],
-  },
-  {
-    id: "stand-up", v: "stand up", ipa: "stænd ʌp", fr: "se mettre debout", fr2: "se lever",
-    senses: [{ en: "to rise to your feet", fr: "se mettre debout" }],
-    ex: [["Everyone stood up when she entered the room.", "Tout le monde s'est levé quand elle est entrée."],
-         ["Stand up straight.", "Tiens-toi droit."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Everyone ___ when the judge arrived.", a: ["stood up"] },
-           { t: "trad", q: "se mettre debout", a: ["stand up"] }],
-  },
-  {
-    id: "come-back", v: "come back", ipa: "kʌm bæk", fr: "revenir", fr2: "rentrer",
-    senses: [{ en: "to return to a place", fr: "revenir" }],
-    ex: [["He'll come back tomorrow.", "Il reviendra demain."],
-         ["When did you come back from London?", "Quand es-tu revenu de Londres ?"]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "He'll ___ tomorrow, I promise.", a: ["come back"] },
-           { t: "trad", q: "revenir", a: ["come back"] }],
-  },
-  {
-    id: "go-back", v: "go back", ipa: "ɡəʊ bæk", fr: "retourner", fr2: "rentrer",
-    senses: [{ en: "to return to a place you were before", fr: "retourner" }],
-    ex: [["Let's go back home.", "Retournons à la maison."],
-         ["She went back to work after lunch.", "Elle est retournée travailler après le déjeuner."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Let's ___ home, it's late.", a: ["go back"] },
-           { t: "trad", q: "retourner", a: ["go back"] }],
-  },
-  {
-    id: "go-on", v: "go on", ipa: "ɡəʊ ɒn", fr: "continuer", fr2: "se passer",
-    senses: [{ en: "to continue", fr: "continuer" },
-             { en: "to happen", fr: "se passer" }],
-    ex: [["Please go on, I'm listening.", "Continuez, je vous écoute."],
-         ["What's going on here?", "Qu'est-ce qui se passe ici ?"]],
-    sep: false, level: 1,
-    note: "« What's going on? » = qu'est-ce qui se passe ?",
-    quiz: [{ t: "gap", s: "Please ___, don't stop.", a: ["go on"] },
-           { t: "trad", q: "continuer", a: ["go on"] }],
-  },
-  {
-    id: "come-on", v: "come on", ipa: "kʌm ɒn", fr: "allez !", fr2: "s'allumer, démarrer",
-    senses: [{ en: "encouragement / hurry up", fr: "allez !, vite !" },
-             { en: "to start working (light, machine)", fr: "s'allumer, se mettre en marche" }],
-    ex: [["Come on, we'll miss the bus!", "Allez, on va rater le bus !"],
-         ["The lights came on.", "Les lumières se sont allumées."]],
-    sep: false, level: 1,
-    note: "Très fréquent à l'oral comme encouragement.",
-    quiz: [{ t: "gap", s: "___, hurry up! We'll be late.", a: ["come on"] },
-           { t: "trad", q: "allez ! (encouragement)", a: ["come on"] }],
-  },
-  {
-    id: "give-up", v: "give up", ipa: "ɡɪv ʌp", fr: "abandonner", fr2: "renoncer ; arrêter (une habitude)",
-    senses: [{ en: "to stop trying", fr: "abandonner, renoncer" },
-             { en: "to stop a habit", fr: "arrêter (fumer, etc.)" }],
-    ex: [["Never give up.", "N'abandonne jamais."],
-         ["He gave up smoking last year.", "Il a arrêté de fumer l'année dernière."]],
-    sep: true, level: 1,
-    note: "Séparable : « Give it up ».",
-    quiz: [{ t: "gap", s: "Never ___, you can do it!", a: ["give up"] },
-           { t: "trad", q: "abandonner ; renoncer", a: ["give up"] }],
-  },
-  {
-    id: "put-on", v: "put on", ipa: "pʊt ɒn", fr: "mettre (un vêtement)", fr2: "prendre (du poids)",
-    senses: [{ en: "to dress yourself in something", fr: "mettre (un vêtement)" },
-             { en: "to gain weight", fr: "prendre du poids" }],
-    ex: [["Put your coat on, it's cold.", "Mets ton manteau, il fait froid."],
-         ["I've put on two kilos.", "J'ai pris deux kilos."]],
-    sep: true, level: 1,
-    note: "Séparable obligatoire avec un pronom : « Put it on ».",
-    quiz: [{ t: "gap", s: "___ your coat, it's freezing outside.", a: ["put on"] },
-           { t: "trad", q: "mettre (un vêtement)", a: ["put on"] }],
-  },
-  {
-    id: "take-off", v: "take off", ipa: "teɪk ɒf", fr: "enlever", fr2: "décoller (avion)",
-    senses: [{ en: "to remove clothing", fr: "enlever" },
-             { en: "to leave the ground (plane)", fr: "décoller" }],
-    ex: [["Take your shoes off, please.", "Enlève tes chaussures, s'il te plaît."],
-         ["The plane takes off at nine.", "L'avion décolle à neuf heures."]],
-    sep: true, level: 1,
-    note: "Séparable obligatoire avec un pronom : « Take them off ».",
-    quiz: [{ t: "gap", s: "___ your shoes before coming in.", a: ["take off"] },
-           { t: "trad", q: "enlever (un vêtement)", a: ["take off"] }],
-  },
-  {
-    id: "turn-on", v: "turn on", ipa: "tɜːn ɒn", fr: "allumer",
-    senses: [{ en: "to make a device start", fr: "allumer" }],
-    ex: [["Could you turn on the light?", "Peux-tu allumer la lumière ?"],
-         ["She turned the TV on.", "Elle a allumé la télé."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Could you ___ the light, please?", a: ["turn on"] },
-           { t: "trad", q: "allumer", a: ["turn on"] }],
-  },
-  {
-    id: "turn-off", v: "turn off", ipa: "tɜːn ɒf", fr: "éteindre",
-    senses: [{ en: "to make a device stop", fr: "éteindre" }],
-    ex: [["Turn off your phone.", "Éteins ton téléphone."],
-         ["Don't forget to turn the heating off.", "N'oublie pas d'éteindre le chauffage."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "___ your phone during the film.", a: ["turn off"] },
-           { t: "trad", q: "éteindre", a: ["turn off"] }],
-  },
-  {
-    id: "turn-up", v: "turn up", ipa: "tɜːn ʌp", fr: "augmenter", fr2: "arriver sans prévenir",
-    senses: [{ en: "to increase (volume, heat)", fr: "augmenter, monter" },
-             { en: "to arrive unexpectedly", fr: "arriver à l'improviste" }],
-    ex: [["Turn the volume up, please.", "Monte le volume, s'il te plaît."],
-         ["He turned up late again.", "Il est encore arrivé en retard sans prévenir."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Can you ___ the volume? I can't hear.", a: ["turn up"] },
-           { t: "trad", q: "augmenter (le volume)", a: ["turn up"] }],
-  },
-  {
-    id: "turn-down", v: "turn down", ipa: "tɜːn daʊn", fr: "baisser", fr2: "refuser",
-    senses: [{ en: "to decrease (volume, heat)", fr: "baisser" },
-             { en: "to refuse an offer", fr: "refuser (une offre)" }],
-    ex: [["Could you turn the music down?", "Peux-tu baisser la musique ?"],
-         ["She turned down the job offer.", "Elle a refusé l'offre d'emploi."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "___ the music, please, it's too loud.", a: ["turn down"] },
-           { t: "trad", q: "baisser ; refuser (une offre)", a: ["turn down"] }],
-  },
-  {
-    id: "look-for", v: "look for", ipa: "lʊk fɔː", fr: "chercher",
-    senses: [{ en: "to try to find something", fr: "chercher" }],
-    ex: [["I'm looking for my keys.", "Je cherche mes clés."],
-         ["What are you looking for?", "Que cherches-tu ?"]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "I'm ___ my keys. Have you seen them?", a: ["looking for"] },
-           { t: "trad", q: "chercher", a: ["look for"] }],
-  },
-  {
-    id: "look-after", v: "look after", ipa: "lʊk ɑːftə", fr: "s'occuper de",
-    senses: [{ en: "to take care of someone or something", fr: "s'occuper de" }],
-    ex: [["Can you look after my cat this weekend?", "Peux-tu t'occuper de mon chat ce week-end ?"],
-         ["She looks after her elderly mother.", "Elle s'occupe de sa mère âgée."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Can you ___ my bag for a minute?", a: ["look after"] },
-           { t: "trad", q: "s'occuper de", a: ["look after"] }],
-  },
-  {
-    id: "look-forward-to", v: "look forward to", ipa: "lʊk ˈfɔːwəd tuː", fr: "attendre avec impatience",
-    senses: [{ en: "to feel excited about something in the future", fr: "attendre avec impatience" }],
-    ex: [["I'm looking forward to seeing you.", "J'ai hâte de te voir."],
-         ["We look forward to hearing from you.", "Nous attendons votre réponse avec impatience."]],
-    sep: false, level: 1,
-    note: "Suivi du verbe en -ing : « I look forward to seeing you ».",
-    quiz: [{ t: "gap", s: "I'm ___ to seeing you next week.", a: ["looking forward"] },
-           { t: "trad", q: "attendre avec impatience", a: ["look forward to"] }],
-  },
-  {
-    id: "find-out", v: "find out", ipa: "faɪnd aʊt", fr: "découvrir", fr2: "apprendre (une information)",
-    senses: [{ en: "to get information or discover a fact", fr: "découvrir, apprendre (une info)" }],
-    ex: [["I found out the truth.", "J'ai découvert la vérité."],
-         ["How did you find out?", "Comment l'as-tu découvert ?"]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "How did you ___ the news?", a: ["find out"] },
-           { t: "trad", q: "découvrir (une information)", a: ["find out"] }],
-  },
-  {
-    id: "pick-up", v: "pick up", ipa: "pɪk ʌp", fr: "ramasser", fr2: "venir chercher ; apprendre (sans effort)",
-    senses: [{ en: "to lift something from the floor", fr: "ramasser" },
-             { en: "to collect someone (by car)", fr: "venir chercher quelqu'un" },
-             { en: "to learn something easily", fr: "apprendre (une langue, une habitude)" }],
-    ex: [["Pick up your toys, please.", "Ramasse tes jouets, s'il te plaît."],
-         ["I'll pick you up at eight.", "Je viendrai te chercher à huit heures."]],
-    sep: true, level: 1,
-    note: "Séparable obligatoire avec un pronom : « Pick me up ».",
-    quiz: [{ t: "gap", s: "___ your things and let's go.", a: ["pick up"] },
-           { t: "trad", q: "ramasser ; venir chercher quelqu'un", a: ["pick up"] }],
-  },
-  {
-    id: "put-off", v: "put off", ipa: "pʊt ɒf", fr: "reporter", fr2: "remettre à plus tard",
-    senses: [{ en: "to delay doing something", fr: "reporter" }],
-    ex: [["They put off the meeting until Monday.", "Ils ont reporté la réunion à lundi."],
-         ["Don't put it off any longer.", "Ne le remets plus à plus tard."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "They ___ the meeting until Monday.", a: ["put off"] },
-           { t: "trad", q: "reporter", a: ["put off"] }],
-  },
-  {
-    id: "carry-on", v: "carry on", ipa: "kæri ɒn", fr: "continuer",
-    senses: [{ en: "to continue doing something", fr: "continuer" }],
-    ex: [["Carry on, I'm listening.", "Continuez, je vous écoute."],
-         ["She carried on talking.", "Elle a continué de parler."]],
-    sep: false, level: 1,
-    note: "Suivi du verbe en -ing : « carry on talking ».",
-    quiz: [{ t: "gap", s: "She ___ talking as if nothing had happened.", a: ["carried on"] },
-           { t: "trad", q: "continuer", a: ["carry on"] }],
-  },
-  {
-    id: "set-off", v: "set off", ipa: "set ɒf", fr: "partir (en voyage)", fr2: "déclencher (une alarme)",
-    senses: [{ en: "to start a journey", fr: "partir" },
-             { en: "to make an alarm ring", fr: "déclencher" }],
-    ex: [["We set off early to avoid traffic.", "Nous sommes partis tôt pour éviter les embouteillages."],
-         ["The smoke set off the alarm.", "La fumée a déclenché l'alarme."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "We ___ early in the morning.", a: ["set off"] },
-           { t: "trad", q: "partir (en voyage) ; déclencher", a: ["set off"] }],
-  },
-  {
-    id: "hang-out", v: "hang out", ipa: "hæŋ aʊt", fr: "traîner", fr2: "passer du temps (avec)",
-    senses: [{ en: "to spend time relaxing", fr: "traîner, passer du temps" }],
-    ex: [["We hung out at the café all afternoon.", "On a traîné au café tout l'après-midi."],
-         ["Do you want to hang out this weekend?", "Tu veux qu'on traîne ensemble ce week-end ?"]],
-    sep: false, level: 1,
-    note: "Très courant à l'oral entre amis.",
-    quiz: [{ t: "gap", s: "We ___ at the park all afternoon.", a: ["hung out"] },
-           { t: "trad", q: "traîner, passer du temps avec", a: ["hang out"] }],
-  },
-  {
-    id: "sort-out", v: "sort out", ipa: "sɔːt aʊt", fr: "régler", fr2: "trier, résoudre",
-    senses: [{ en: "to solve a problem", fr: "régler, résoudre" },
-             { en: "to organise things", fr: "trier, mettre en ordre" }],
-    ex: [["We'll sort out the problem.", "Nous réglerons le problème."],
-         ["I need to sort out my paperwork.", "Je dois trier mes papiers."]],
-    sep: true, level: 1,
-    note: "Séparable : « Sort it out ».",
-    quiz: [{ t: "gap", s: "Don't worry, we'll ___ the problem together.", a: ["sort out"] },
-           { t: "trad", q: "régler ; trier", a: ["sort out"] }],
-  },
-  {
-    id: "check-in", v: "check in", ipa: "tʃek ɪn", fr: "s'enregistrer", fr2: "(hôtel, aéroport)",
-    senses: [{ en: "to register at a hotel or airport", fr: "s'enregistrer" }],
-    ex: [["We checked in at noon.", "Nous nous sommes enregistrés à midi."],
-         ["You can check in online.", "Tu peux t'enregistrer en ligne."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "We ___ at the hotel around three.", a: ["checked in"] },
-           { t: "trad", q: "s'enregistrer (hôtel, aéroport)", a: ["check in"] }],
-  },
-  {
-    id: "come-in", v: "come in", ipa: "kʌm ɪn", fr: "entrer",
-    senses: [{ en: "to enter a room", fr: "entrer" }],
-    ex: [["Come in and sit down.", "Entrez et asseyez-vous."],
-         ["Come in, the door is open.", "Entrez, la porte est ouverte."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___ and sit down, please.", a: ["come in"] },
-           { t: "trad", q: "entrer (dans une pièce)", a: ["come in"] }],
-  },
-  {
-    id: "come-out", v: "come out", ipa: "kʌm aʊt", fr: "sortir", fr2: "paraître (livre, film)",
-    senses: [{ en: "to leave a place", fr: "sortir" },
-             { en: "to be released", fr: "paraître, sortir" }],
-    ex: [["He came out of the shop.", "Il est sorti du magasin."],
-         ["Her new book comes out next month.", "Son nouveau livre paraît le mois prochain."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Her new film ___ next month.", a: ["comes out"] },
-           { t: "trad", q: "sortir ; paraître", a: ["come out"] }],
-  },
-  {
-    id: "go-out", v: "go out", ipa: "ɡəʊ aʊt", fr: "sortir", fr2: "s'éteindre (lumière, feu)",
-    senses: [{ en: "to leave home for leisure", fr: "sortir (loisirs)" },
-             { en: "to stop burning or shining", fr: "s'éteindre" }],
-    ex: [["We went out for dinner.", "Nous sommes sortis dîner."],
-         ["The lights went out.", "Les lumières se sont éteintes."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Do you want to ___ tonight?", a: ["go out"] },
-           { t: "trad", q: "sortir (loisirs) ; s'éteindre", a: ["go out"] }],
-  },
-  {
-    id: "go-up", v: "go up", ipa: "ɡəʊ ʌp", fr: "monter", fr2: "augmenter (prix)",
-    senses: [{ en: "to rise", fr: "monter, augmenter" }],
-    ex: [["Prices went up again.", "Les prix ont encore augmenté."],
-         ["She went up to her room.", "Elle est montée dans sa chambre."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "House prices ___ every year.", a: ["go up"] },
-           { t: "trad", q: "monter ; augmenter (prix)", a: ["go up"] }],
-  },
-  {
-    id: "go-down", v: "go down", ipa: "ɡəʊ daʊn", fr: "descendre", fr2: "baisser (prix)",
-    senses: [{ en: "to move to a lower level", fr: "descendre" },
-             { en: "to decrease", fr: "baisser, diminuer" }],
-    ex: [["The temperature went down overnight.", "La température a baissé pendant la nuit."],
-         ["He went down the stairs quietly.", "Il est descendu l'escalier sans bruit."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "The temperature ___ overnight.", a: ["went down"] },
-           { t: "trad", q: "descendre ; baisser (prix)", a: ["go down"] }],
-  },
-  {
-    id: "grow-up", v: "grow up", ipa: "ɡrəʊ ʌp", fr: "grandir", fr2: "devenir adulte",
-    senses: [{ en: "to become an adult", fr: "grandir, devenir adulte" }],
-    ex: [["I grew up in Manchester.", "J'ai grandi à Manchester."],
-         ["What do you want to be when you grow up?", "Que veux-tu devenir quand tu seras grand ?"]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "I ___ in Manchester.", a: ["grew up"] },
-           { t: "trad", q: "grandir", a: ["grow up"] }],
-  },
-  {
-    id: "hurry-up", v: "hurry up", ipa: "ˈhʌri ʌp", fr: "se dépêcher",
-    senses: [{ en: "to do something more quickly", fr: "se dépêcher" }],
-    ex: [["Hurry up, the film starts soon!", "Dépêche-toi, le film commence bientôt !"],
-         ["We'd better hurry up.", "Il vaudrait mieux se dépêcher."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___, we'll miss the train!", a: ["hurry up"] },
-           { t: "trad", q: "se dépêcher", a: ["hurry up"] }],
-  },
-  {
-    id: "get-on", v: "get on", ipa: "ɡet ɒn", fr: "monter (bus, train)", fr2: "s'entendre (avec)",
-    senses: [{ en: "to enter a bus, train or plane", fr: "monter (bus, train)" },
-             { en: "to have a good relationship", fr: "s'entendre (avec)" }],
-    ex: [["We got on the bus at the station.", "Nous avons monté dans le bus à la gare."],
-         ["I get on well with my neighbours.", "Je m'entends bien avec mes voisins."]],
-    sep: false, level: 1,
-    note: "Get on = monter (bus, train) ; get in = monter (voiture).",
-    quiz: [{ t: "gap", s: "We ___ the bus at the station.", a: ["got on"] },
-           { t: "trad", q: "s'entendre (avec quelqu'un)", a: ["get on"] }],
-  },
-  {
-    id: "get-off", v: "get off", ipa: "ɡet ɒf", fr: "descendre (transport)",
-    senses: [{ en: "to leave a bus, train or plane", fr: "descendre (bus, train)" }],
-    ex: [["Get off at the next stop.", "Descendez au prochain arrêt."],
-         ["I got off the train in York.", "Je suis descendu du train à York."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___ at the next stop.", a: ["get off"] },
-           { t: "trad", q: "descendre (du bus, du train)", a: ["get off"] }],
-  },
-  {
-    id: "get-in", v: "get in", ipa: "ɡet ɪn", fr: "monter (voiture)", fr2: "rentrer (à la maison)",
-    senses: [{ en: "to enter a car or taxi", fr: "monter (voiture)" },
-             { en: "to arrive home", fr: "rentrer à la maison" }],
-    ex: [["Get in, I'll drive you.", "Monte, je te conduis."],
-         ["What time did you get in last night?", "À quelle heure es-tu rentré hier soir ?"]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___, I'll drive you home.", a: ["get in"] },
-           { t: "trad", q: "monter (voiture) ; rentrer", a: ["get in"] }],
-  },
-  {
-    id: "get-out", v: "get out", ipa: "ɡet aʊt", fr: "sortir", fr2: "s'échapper",
-    senses: [{ en: "to leave a place or vehicle", fr: "sortir" },
-             { en: "to escape", fr: "s'échapper" }],
-    ex: [["Get out of the car slowly.", "Sors de la voiture lentement."],
-         ["The cat got out of the garden.", "Le chat s'est échappé du jardin."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Get ___ of the car slowly.", a: ["out"] },
-           { t: "trad", q: "sortir ; s'échapper", a: ["get out"] }],
-  },
-  {
-    id: "take-out", v: "take out", ipa: "teɪk aʊt", fr: "sortir (prendre dehors)", fr2: "emmener",
-    senses: [{ en: "to take someone or something outside", fr: "sortir, emmener" }],
-    ex: [["He took me out for my birthday.", "Il m'a emmené dîner pour mon anniversaire."],
-         ["Take the rubbish out, please.", "Sors la poubelle, s'il te plaît."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Take the rubbish ___, please.", a: ["out"] },
-           { t: "trad", q: "sortir ; emmener quelqu'un", a: ["take out"] }],
-  },
-  {
-    id: "put-down", v: "put down", ipa: "pʊt daʊn", fr: "poser",
-    senses: [{ en: "to place something on a surface", fr: "poser" }],
-    ex: [["Put the bags down here.", "Pose les sacs ici."],
-         ["She put down the phone.", "Elle a posé le téléphone."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Put the bags ___ here.", a: ["down"] },
-           { t: "trad", q: "poser", a: ["put down"] }],
-  },
-  {
-    id: "pick-out", v: "pick out", ipa: "pɪk aʊt", fr: "choisir",
-    senses: [{ en: "to choose from a group", fr: "choisir" }],
-    ex: [["She picked out a nice present.", "Elle a choisi un joli cadeau."],
-         ["Can you pick out the best photo?", "Peux-tu choisir la meilleure photo ?"]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Can you ___ the best photo?", a: ["pick out"] },
-           { t: "trad", q: "choisir", a: ["pick out"] }],
-  },
-  {
-    id: "throw-away", v: "throw away", ipa: "θrəʊ əˈweɪ", fr: "jeter",
-    senses: [{ en: "to put something in the bin", fr: "jeter" }],
-    ex: [["Don't throw that away!", "Ne jette pas ça !"],
-         ["I threw away my old shoes.", "J'ai jeté mes vieilles chaussures."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Don't ___ that away!", a: ["throw"] },
-           { t: "trad", q: "jeter", a: ["throw away"] }],
-  },
-  {
-    id: "try-on", v: "try on", ipa: "traɪ ɒn", fr: "essayer (un vêtement)",
-    senses: [{ en: "to put on clothes to see if they fit", fr: "essayer (un vêtement)" }],
-    ex: [["Can I try on this jumper?", "Je peux essayer ce pull ?"],
-         ["Try it on before you buy it.", "Essaie-le avant de l'acheter."]],
-    sep: true, level: 1,
-    note: "Séparable obligatoire avec un pronom : « Try it on ».",
-    quiz: [{ t: "gap", s: "Can I ___ this jumper?", a: ["try on"] },
-           { t: "trad", q: "essayer (un vêtement)", a: ["try on"] }],
-  },
-  {
-    id: "pay-back", v: "pay back", ipa: "peɪ bæk", fr: "rembourser", fr2: "rendre (de l'argent)",
-    senses: [{ en: "to return money you borrowed", fr: "rembourser, rendre" }],
-    ex: [["I'll pay you back on Friday.", "Je te rembourserai vendredi."],
-         ["He paid back the loan in two years.", "Il a remboursé le prêt en deux ans."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "I'll ___ you back on Friday.", a: ["pay"] },
-           { t: "trad", q: "rembourser ; rendre (argent)", a: ["pay back"] }],
-  },
-  {
-    id: "turn-into", v: "turn into", ipa: "tɜːn ˈɪntuː", fr: "se transformer en", fr2: "devenir",
-    senses: [{ en: "to change into something else", fr: "se transformer en" }],
-    ex: [["The sofa turns into a bed.", "Le canapé se transforme en lit."],
-         ["The town has turned into a tourist spot.", "La ville est devenue un lieu touristique."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "The sofa ___ into a bed.", a: ["turns"] },
-           { t: "trad", q: "se transformer en", a: ["turn into"] }],
-  },
-  {
-    id: "break-down", v: "break down", ipa: "breɪk daʊn", fr: "tomber en panne", fr2: "craquer (émotionnellement)",
-    senses: [{ en: "to stop working (machine, car)", fr: "tomber en panne" },
-             { en: "to start crying", fr: "craquer, fondre en larmes" }],
-    ex: [["Our car broke down on the motorway.", "Notre voiture est tombée en panne sur l'autoroute."],
-         ["She broke down in tears.", "Elle a fondu en larmes."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Our car ___ on the motorway.", a: ["broke down"] },
-           { t: "trad", q: "tomber en panne", a: ["break down"] }],
-  },
-  {
-    id: "look-out", v: "look out", ipa: "lʊk aʊt", fr: "faire attention", fr2: "attention !",
-    senses: [{ en: "to be careful", fr: "faire attention" }],
-    ex: [["Look out! There's a bus coming.", "Attention ! Un bus arrive."],
-         ["Look out for pickpockets.", "Méfiez-vous des pickpockets."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___! There's a bus coming.", a: ["look out"] },
-           { t: "trad", q: "faire attention ; attention !", a: ["look out"] }],
-  },
-  {
-    id: "look-up", v: "look up", ipa: "lʊk ʌp", fr: "chercher (dans un dictionnaire)", fr2: "consulter (une information)",
-    senses: [{ en: "to search for information", fr: "chercher, consulter" }],
-    ex: [["Look up the word in the dictionary.", "Cherche le mot dans le dictionnaire."],
-         ["I looked it up online.", "Je l'ai cherché sur Internet."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "___ the word in the dictionary.", a: ["look up"] },
-           { t: "trad", q: "chercher (dans un dictionnaire)", a: ["look up"] }],
-  },
-  {
-    id: "run-out", v: "run out", ipa: "rʌn aʊt", fr: "ne plus avoir de", fr2: "être à court de",
-    senses: [{ en: "to have no more of something", fr: "ne plus avoir de" }],
-    ex: [["We've run out of milk.", "Nous n'avons plus de lait."],
-         ["The printer ran out of ink.", "L'imprimante n'a plus d'encre."]],
-    sep: false, level: 1,
-    note: "Toujours suivi de « of » : run out of milk.",
-    quiz: [{ t: "gap", s: "We've ___ of milk.", a: ["run out"] },
-           { t: "trad", q: "ne plus avoir de (quelque chose)", a: ["run out"] }],
-  },
-  {
-    id: "give-back", v: "give back", ipa: "ɡɪv bæk", fr: "rendre",
-    senses: [{ en: "to return something to its owner", fr: "rendre" }],
-    ex: [["Give the pen back, please.", "Rends le stylo, s'il te plaît."],
-         ["He gave me back my book.", "Il m'a rendu mon livre."]],
-    sep: true, level: 1,
-    quiz: [{ t: "gap", s: "Give the pen ___, please.", a: ["back"] },
-           { t: "trad", q: "rendre (un objet)", a: ["give back"] }],
-  },
-  {
-    id: "come-over", v: "come over", ipa: "kʌm ˈəʊvə", fr: "passer (chez quelqu'un)",
-    senses: [{ en: "to visit someone's home", fr: "passer chez quelqu'un" }],
-    ex: [["Do you want to come over tonight?", "Tu veux passer ce soir ?"],
-         ["She came over for a cup of tea.", "Elle est passée boire un thé."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "Do you want to ___ tonight?", a: ["come over"] },
-           { t: "trad", q: "passer (chez quelqu'un)", a: ["come over"] }],
-  },
-  {
-    id: "turn-around", v: "turn around", ipa: "tɜːn əˈraʊnd", fr: "se retourner",
-    senses: [{ en: "to move so you face the other way", fr: "se retourner" }],
-    ex: [["Turn around and smile for the photo.", "Retourne-toi et souris pour la photo."],
-         ["She turned around to see who was calling.", "Elle s'est retournée pour voir qui l'appelait."]],
-    sep: false, level: 1,
-    quiz: [{ t: "gap", s: "___ and smile for the photo.", a: ["turn around"] },
-           { t: "trad", q: "se retourner", a: ["turn around"] }],
-  },
-];
+/* ============================================================
+   BASE LINGUISTIQUE DE RÉFÉRENCE — niveau 1 audité (100 expressions)
+   Source : phrasal_verbs_level_1_audited.json (format de référence,
+   contenu inchangé ; le champ source_basis, identique pour toutes
+   les entrées, est stocké une seule fois ci-dessous).
+   Pour les niveaux 2 à 5 : remplacer/compléter DATABASE uniquement.
+   ============================================================ */
 
+type DbEntry = {
+  id: string;
+  level: number;
+  expression: string;
+  construction_type: "phrasal_verb" | "prepositional_verb" | "phrasal_prepositional_verb";
+  meanings: { translation: string; example: string; example_fr: string }[];
+  grammar: { transitivity: string; separable: boolean };
+  british_usage_note: string;
+  ipa: string | null;
+  validation_status: string;
+};
+
+const DB_SOURCE_BASIS = "Cambridge Grammar: distinction between phrasal, prepositional and phrasal-prepositional verbs; entry-level senses/examples editorially reviewed, not individually certified against a licensed dictionary.";
+
+const CONSTRUCTION_LABEL: Record<string, string> = {
+  phrasal_verb: "Verbe à particule",
+  prepositional_verb: "Verbe prépositionnel",
+  phrasal_prepositional_verb: "Verbe à particule + préposition",
+};
+
+const DATABASE: DbEntry[] =
+[{"id":"PV0001","level":1,"expression":"ask for","construction_type":"prepositional_verb","meanings":[{"translation":"demander quelque chose / solliciter","example":"Can I ask for some help?","example_fr":"Est-ce que je peux demander de l'aide ?"}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0002","level":1,"expression":"ask out","construction_type":"phrasal_verb","meanings":[{"translation":"inviter quelqu'un à sortir (en rendez-vous)","example":"He asked her out for dinner.","example_fr":"Il l'a invitée à dîner."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0003","level":1,"expression":"back up","construction_type":"phrasal_verb","meanings":[{"translation":"soutenir quelqu'un ; sauvegarder des données","example":"I'll back you up if anyone complains.","example_fr":"Je te soutiendrai si quelqu'un se plaint."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0004","level":1,"expression":"be back","construction_type":"phrasal_verb","meanings":[{"translation":"être de retour","example":"I'll be back in ten minutes.","example_fr":"Je serai de retour dans dix minutes."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0005","level":1,"expression":"break down","construction_type":"phrasal_verb","meanings":[{"translation":"tomber en panne ; craquer / s'effondrer","example":"Our car broke down on the way home.","example_fr":"Notre voiture est tombée en panne sur le chemin du retour."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0006","level":1,"expression":"break in","construction_type":"phrasal_verb","meanings":[{"translation":"entrer par effraction ; roder (une paire de chaussures, un moteur)","example":"Someone tried to break in last night.","example_fr":"Quelqu'un a essayé de s'introduire chez nous par effraction hier soir."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0007","level":1,"expression":"break up","construction_type":"phrasal_verb","meanings":[{"translation":"rompre ; se séparer","example":"They broke up last month.","example_fr":"Ils se sont séparés le mois dernier."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0008","level":1,"expression":"bring back","construction_type":"phrasal_verb","meanings":[{"translation":"rapporter ; faire resurgir un souvenir","example":"That song brings back happy memories.","example_fr":"Cette chanson fait resurgir de bons souvenirs."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0009","level":1,"expression":"bring up","construction_type":"phrasal_verb","meanings":[{"translation":"élever (un enfant) ; aborder un sujet","example":"She brought up an interesting point.","example_fr":"Elle a soulevé un point intéressant."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0010","level":1,"expression":"call back","construction_type":"phrasal_verb","meanings":[{"translation":"rappeler (quelqu'un)","example":"I'll call you back later.","example_fr":"Je te rappellerai plus tard."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0011","level":1,"expression":"call off","construction_type":"phrasal_verb","meanings":[{"translation":"annuler","example":"They called off the match because of the rain.","example_fr":"Ils ont annulé le match à cause de la pluie."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0012","level":1,"expression":"calm down","construction_type":"phrasal_verb","meanings":[{"translation":"se calmer ; calmer quelqu'un","example":"Take a breath and calm down.","example_fr":"Respire un bon coup et calme-toi."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0013","level":1,"expression":"carry on","construction_type":"phrasal_verb","meanings":[{"translation":"continuer","example":"Please carry on with your work.","example_fr":"Continue ton travail, s'il te plaît."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0014","level":1,"expression":"carry out","construction_type":"phrasal_verb","meanings":[{"translation":"effectuer ; mener à bien","example":"The team carried out the plan.","example_fr":"L'équipe a mis le plan à exécution."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0015","level":1,"expression":"catch up","construction_type":"phrasal_verb","meanings":[{"translation":"rattraper quelqu'un ; se mettre à jour","example":"I need to catch up on my emails.","example_fr":"Je dois rattraper mon retard dans mes e-mails."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0016","level":1,"expression":"check in","construction_type":"phrasal_verb","meanings":[{"translation":"s'enregistrer (à l'hôtel / à l'aéroport)","example":"We checked in at the hotel at three.","example_fr":"Nous nous sommes enregistrés à l'hôtel à trois heures."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0017","level":1,"expression":"check out","construction_type":"phrasal_verb","meanings":[{"translation":"quitter sa chambre d'hôtel ; examiner / vérifier","example":"We have to check out by eleven.","example_fr":"Nous devons libérer la chambre avant onze heures."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0018","level":1,"expression":"cheer up","construction_type":"phrasal_verb","meanings":[{"translation":"remonter le moral à quelqu'un ; se réjouir","example":"That news really cheered me up.","example_fr":"Cette nouvelle m'a vraiment remonté le moral."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0019","level":1,"expression":"clean up","construction_type":"phrasal_verb","meanings":[{"translation":"nettoyer ; ranger","example":"We need to clean up the kitchen.","example_fr":"Nous devons nettoyer la cuisine."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0020","level":1,"expression":"come across","construction_type":"prepositional_verb","meanings":[{"translation":"tomber sur / découvrir par hasard","example":"I came across an old photo yesterday.","example_fr":"Je suis tombé sur une vieille photo hier."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"Classified as prepositional here: the object follows across and cannot be placed between come and across.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0021","level":1,"expression":"come along","construction_type":"phrasal_verb","meanings":[{"translation":"venir avec ; avancer / progresser","example":"Would you like to come along?","example_fr":"Tu voudrais venir avec nous ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0022","level":1,"expression":"come back","construction_type":"phrasal_verb","meanings":[{"translation":"revenir","example":"What time are you coming back?","example_fr":"À quelle heure reviens-tu ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0023","level":1,"expression":"come in","construction_type":"phrasal_verb","meanings":[{"translation":"entrer","example":"Come in and make yourself at home.","example_fr":"Entre et fais comme chez toi."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0024","level":1,"expression":"come on","construction_type":"phrasal_verb","meanings":[{"translation":"allez ! ; se mettre en marche / commencer","example":"Come on, we're going to be late!","example_fr":"Allez, on va être en retard !"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0025","level":1,"expression":"come out","construction_type":"phrasal_verb","meanings":[{"translation":"sortir ; paraître / être publié","example":"Her new book comes out next week.","example_fr":"Son nouveau livre sort la semaine prochaine."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0026","level":1,"expression":"come over","construction_type":"phrasal_verb","meanings":[{"translation":"passer chez quelqu'un","example":"Why don't you come over this evening?","example_fr":"Pourquoi ne passes-tu pas ce soir ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0027","level":1,"expression":"come up","construction_type":"phrasal_verb","meanings":[{"translation":"survenir ; être évoqué","example":"Something urgent has come up.","example_fr":"Quelque chose d'urgent vient de se présenter."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0028","level":1,"expression":"come up with","construction_type":"phrasal_prepositional_verb","meanings":[{"translation":"trouver ; imaginer (une idée / une solution)","example":"We need to come up with a better idea.","example_fr":"Nous devons trouver une meilleure idée."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0029","level":1,"expression":"cut down on","construction_type":"phrasal_verb","meanings":[{"translation":"réduire sa consommation de","example":"I'm trying to cut down on sugar.","example_fr":"J'essaie de réduire ma consommation de sucre."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"The example requires the full construction cut down on + noun/-ing.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0030","level":1,"expression":"cut off","construction_type":"phrasal_verb","meanings":[{"translation":"couper ; interrompre / isoler","example":"We were cut off in the middle of the call.","example_fr":"La communication a été coupée au milieu de l'appel."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0031","level":1,"expression":"deal with","construction_type":"prepositional_verb","meanings":[{"translation":"traiter ; gérer ; s'occuper de","example":"I'll deal with the problem tomorrow.","example_fr":"Je m'occuperai du problème demain."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0032","level":1,"expression":"dress up","construction_type":"phrasal_verb","meanings":[{"translation":"s'habiller élégamment ; se déguiser","example":"Everyone dressed up for the party.","example_fr":"Tout le monde s'est bien habillé pour la fête."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0033","level":1,"expression":"drop by","construction_type":"phrasal_verb","meanings":[{"translation":"passer rapidement","example":"I'll drop by after work.","example_fr":"Je passerai rapidement après le travail."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0034","level":1,"expression":"drop off","construction_type":"phrasal_verb","meanings":[{"translation":"déposer quelqu'un / quelque chose ; s'endormir","example":"Can you drop me off at the station?","example_fr":"Tu peux me déposer à la gare ?"}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0035","level":1,"expression":"eat out","construction_type":"phrasal_verb","meanings":[{"translation":"manger au restaurant","example":"We don't feel like cooking, so let's eat out.","example_fr":"Nous n'avons pas envie de cuisiner, alors allons au restaurant."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0036","level":1,"expression":"end up","construction_type":"phrasal_verb","meanings":[{"translation":"finir par ; se retrouver finalement","example":"We ended up staying at home.","example_fr":"Nous avons finalement fini par rester à la maison."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0037","level":1,"expression":"fall apart","construction_type":"phrasal_verb","meanings":[{"translation":"se désagréger ; s'effondrer","example":"The old chair is falling apart.","example_fr":"La vieille chaise tombe en morceaux."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0038","level":1,"expression":"fall behind with","construction_type":"phrasal_verb","meanings":[{"translation":"prendre du retard (sur quelque chose)","example":"He's fallen behind with his work.","example_fr":"Il a pris du retard dans son travail."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"The example uses fall behind with + noun; the complement is part of the construction.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0039","level":1,"expression":"fall down","construction_type":"phrasal_verb","meanings":[{"translation":"tomber","example":"Be careful not to fall down.","example_fr":"Fais attention à ne pas tomber."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0040","level":1,"expression":"fall out","construction_type":"phrasal_verb","meanings":[{"translation":"se brouiller ; tomber (cheveux / dents)","example":"They fell out over money.","example_fr":"Ils se sont brouillés à propos d'argent."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0041","level":1,"expression":"figure out","construction_type":"phrasal_verb","meanings":[{"translation":"comprendre ; trouver la solution","example":"I can't figure out how this works.","example_fr":"Je n'arrive pas à comprendre comment ça marche."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0042","level":1,"expression":"fill in","construction_type":"phrasal_verb","meanings":[{"translation":"remplir (un formulaire) ; remplacer quelqu'un","example":"Could you fill in this form?","example_fr":"Pourriez-vous remplir ce formulaire ?"}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0043","level":1,"expression":"fill out","construction_type":"phrasal_verb","meanings":[{"translation":"remplir (un formulaire) — surtout anglais américain","example":"Please fill out the application form.","example_fr":"Veuillez remplir le formulaire de candidature."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"Usage predominantly American; for British English, fill in is the preferred everyday form.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0044","level":1,"expression":"find out","construction_type":"phrasal_verb","meanings":[{"translation":"découvrir ; apprendre (une information)","example":"I found out about the meeting yesterday.","example_fr":"J'ai appris l'existence de la réunion hier."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0045","level":1,"expression":"get along with","construction_type":"phrasal_verb","meanings":[{"translation":"bien s'entendre (avec quelqu'un) — variante surtout américaine","example":"Do you get along with your neighbours?","example_fr":"Tu t'entends bien avec tes voisins ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"Variant mainly American; British English commonly uses get on with somebody. Consider replacing in a UK-focused core list.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0046","level":1,"expression":"get away","construction_type":"phrasal_verb","meanings":[{"translation":"s'échapper ; partir en vacances","example":"We need to get away for a few days.","example_fr":"Nous avons besoin de partir quelques jours."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0047","level":1,"expression":"get back","construction_type":"phrasal_verb","meanings":[{"translation":"revenir ; récupérer","example":"What time did you get back?","example_fr":"À quelle heure es-tu rentré ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0048","level":1,"expression":"get by","construction_type":"phrasal_verb","meanings":[{"translation":"se débrouiller ; s'en sortir","example":"We can get by with one car.","example_fr":"On peut se débrouiller avec une seule voiture."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0049","level":1,"expression":"get in","construction_type":"phrasal_verb","meanings":[{"translation":"entrer ; arriver","example":"What time does your train get in?","example_fr":"À quelle heure ton train arrive-t-il ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0050","level":1,"expression":"get off","construction_type":"phrasal_verb","meanings":[{"translation":"descendre ; s'en tirer","example":"We get off at the next stop.","example_fr":"Nous descendons au prochain arrêt."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0051","level":1,"expression":"get on","construction_type":"phrasal_verb","meanings":[{"translation":"monter ; bien s'entendre","example":"Hurry up and get on the bus.","example_fr":"Dépêche-toi de monter dans le bus."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0052","level":1,"expression":"get out","construction_type":"phrasal_verb","meanings":[{"translation":"sortir","example":"Get out of the car, please.","example_fr":"Sors de la voiture, s'il te plaît."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0053","level":1,"expression":"get over","construction_type":"prepositional_verb","meanings":[{"translation":"se remettre de (une maladie / une déception)","example":"It took her weeks to get over the flu.","example_fr":"Il lui a fallu des semaines pour se remettre de la grippe."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"In the sense 'recover from', the object follows over; do not mark as separable.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0054","level":1,"expression":"get together","construction_type":"phrasal_verb","meanings":[{"translation":"se retrouver ; se réunir","example":"Let's get together next weekend.","example_fr":"Retrouvons-nous le week-end prochain."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0055","level":1,"expression":"get up","construction_type":"phrasal_verb","meanings":[{"translation":"se lever","example":"I usually get up at half past six.","example_fr":"Je me lève généralement à six heures et demie."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0056","level":1,"expression":"give back","construction_type":"phrasal_verb","meanings":[{"translation":"rendre","example":"Can you give me back my keys?","example_fr":"Peux-tu me rendre mes clés ?"}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0057","level":1,"expression":"give in","construction_type":"phrasal_verb","meanings":[{"translation":"céder","example":"He refused to give in.","example_fr":"Il a refusé de céder."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0058","level":1,"expression":"give up","construction_type":"phrasal_verb","meanings":[{"translation":"abandonner ; renoncer ; arrêter (une habitude)","example":"Don't give up; you're nearly there.","example_fr":"N'abandonne pas ; tu y es presque."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0059","level":1,"expression":"go ahead","construction_type":"phrasal_verb","meanings":[{"translation":"y aller ; poursuivre","example":"Go ahead, I'm listening.","example_fr":"Vas-y, je t'écoute."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0060","level":1,"expression":"go away","construction_type":"phrasal_verb","meanings":[{"translation":"partir ; s'en aller","example":"The pain should go away soon.","example_fr":"La douleur devrait bientôt disparaître."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0061","level":1,"expression":"go back","construction_type":"phrasal_verb","meanings":[{"translation":"retourner","example":"I'd love to go back to Scotland.","example_fr":"J'adorerais retourner en Écosse."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0062","level":1,"expression":"go off","construction_type":"phrasal_verb","meanings":[{"translation":"sonner (alarme) ; exploser ; se gâter","example":"My alarm went off at six.","example_fr":"Mon réveil a sonné à six heures."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0063","level":1,"expression":"go on","construction_type":"phrasal_verb","meanings":[{"translation":"continuer ; se passer","example":"What's going on here?","example_fr":"Qu'est-ce qui se passe ici ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0064","level":1,"expression":"go out","construction_type":"phrasal_verb","meanings":[{"translation":"sortir ; s'éteindre","example":"Do you want to go out tonight?","example_fr":"Tu veux sortir ce soir ?"}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0065","level":1,"expression":"go over","construction_type":"phrasal_verb","meanings":[{"translation":"revoir ; examiner","example":"Let's go over the details once more.","example_fr":"Revoyons les détails une fois de plus."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0066","level":1,"expression":"go through","construction_type":"phrasal_verb","meanings":[{"translation":"traverser (une période) ; examiner ; subir","example":"She's going through a difficult time.","example_fr":"Elle traverse une période difficile."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0067","level":1,"expression":"grow up","construction_type":"phrasal_verb","meanings":[{"translation":"grandir","example":"I grew up in a small town.","example_fr":"J'ai grandi dans une petite ville."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0068","level":1,"expression":"hang on","construction_type":"phrasal_verb","meanings":[{"translation":"attendre ; s'accrocher","example":"Hang on a minute, please.","example_fr":"Attends une minute, s'il te plaît."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0069","level":1,"expression":"hang out","construction_type":"phrasal_verb","meanings":[{"translation":"passer du temps ; traîner","example":"We used to hang out after school.","example_fr":"Nous avions l'habitude de traîner ensemble après l'école."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0070","level":1,"expression":"hang up","construction_type":"phrasal_verb","meanings":[{"translation":"raccrocher","example":"Don't hang up; I need to explain.","example_fr":"Ne raccroche pas ; je dois expliquer."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0071","level":1,"expression":"head for","construction_type":"prepositional_verb","meanings":[{"translation":"se diriger vers","example":"We headed for the nearest station.","example_fr":"Nous nous sommes dirigés vers la gare la plus proche."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0072","level":1,"expression":"hold on","construction_type":"phrasal_verb","meanings":[{"translation":"attendre ; tenir bon","example":"Hold on, I'll be with you in a moment.","example_fr":"Attends, je suis à toi dans un instant."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0073","level":1,"expression":"hurry up","construction_type":"phrasal_verb","meanings":[{"translation":"se dépêcher","example":"Hurry up or we'll miss the train.","example_fr":"Dépêche-toi ou nous allons rater le train."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0074","level":1,"expression":"keep on","construction_type":"phrasal_verb","meanings":[{"translation":"continuer à","example":"He kept on talking during the film.","example_fr":"Il a continué à parler pendant le film."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0075","level":1,"expression":"keep up","construction_type":"phrasal_verb","meanings":[{"translation":"suivre le rythme ; maintenir","example":"I can't keep up with you.","example_fr":"Je n'arrive pas à suivre ton rythme."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0076","level":1,"expression":"leave out","construction_type":"phrasal_verb","meanings":[{"translation":"omettre ; exclure","example":"You left out an important detail.","example_fr":"Tu as oublié un détail important."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0077","level":1,"expression":"let down","construction_type":"phrasal_verb","meanings":[{"translation":"décevoir","example":"I don't want to let you down.","example_fr":"Je ne veux pas te décevoir."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0078","level":1,"expression":"look after","construction_type":"prepositional_verb","meanings":[{"translation":"s'occuper de ; prendre soin de","example":"Could you look after the children?","example_fr":"Pourrais-tu t'occuper des enfants ?"}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0079","level":1,"expression":"look around","construction_type":"phrasal_verb","meanings":[{"translation":"regarder autour de soi ; visiter","example":"Let's look around the town.","example_fr":"Visitons un peu la ville."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0080","level":1,"expression":"look at","construction_type":"prepositional_verb","meanings":[{"translation":"regarder ; examiner","example":"Look at this picture.","example_fr":"Regarde cette image."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0081","level":1,"expression":"look for","construction_type":"prepositional_verb","meanings":[{"translation":"chercher","example":"I'm looking for my phone.","example_fr":"Je cherche mon téléphone."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0082","level":1,"expression":"look forward to","construction_type":"phrasal_prepositional_verb","meanings":[{"translation":"avoir hâte de ; se réjouir à l'avance de","example":"I'm looking forward to seeing you.","example_fr":"J'ai hâte de te voir."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"Three-part construction; to is a preposition, so it is followed by a noun or an -ing form.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0083","level":1,"expression":"look out","construction_type":"phrasal_verb","meanings":[{"translation":"faire attention","example":"Look out! There's a bike coming.","example_fr":"Attention ! Un vélo arrive."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0084","level":1,"expression":"look up","construction_type":"phrasal_verb","meanings":[{"translation":"chercher une information (dans un dictionnaire / en ligne)","example":"I'll look it up online.","example_fr":"Je vais chercher l'information en ligne."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0085","level":1,"expression":"make up","construction_type":"phrasal_verb","meanings":[{"translation":"inventer ; se réconcilier ; se maquiller","example":"He made up an excuse.","example_fr":"Il a inventé une excuse."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0086","level":1,"expression":"move in","construction_type":"phrasal_verb","meanings":[{"translation":"emménager","example":"They're moving in next week.","example_fr":"Ils emménagent la semaine prochaine."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0087","level":1,"expression":"move out","construction_type":"phrasal_verb","meanings":[{"translation":"déménager ; quitter un logement","example":"She moved out last Friday.","example_fr":"Elle a quitté son logement vendredi dernier."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0088","level":1,"expression":"pick up","construction_type":"phrasal_verb","meanings":[{"translation":"ramasser ; aller chercher quelqu'un ; apprendre","example":"I'll pick you up at the station.","example_fr":"Je viendrai te chercher à la gare."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0089","level":1,"expression":"point out","construction_type":"phrasal_verb","meanings":[{"translation":"faire remarquer ; signaler","example":"She pointed out a small mistake.","example_fr":"Elle a signalé une petite erreur."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0090","level":1,"expression":"put away","construction_type":"phrasal_verb","meanings":[{"translation":"ranger","example":"Put your toys away, please.","example_fr":"Range tes jouets, s'il te plaît."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0091","level":1,"expression":"put off","construction_type":"phrasal_verb","meanings":[{"translation":"reporter ; remettre à plus tard","example":"We've put off the meeting until Friday.","example_fr":"Nous avons reporté la réunion à vendredi."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0092","level":1,"expression":"put on","construction_type":"phrasal_verb","meanings":[{"translation":"mettre un vêtement ; allumer","example":"Put on your coat; it's cold outside.","example_fr":"Mets ton manteau ; il fait froid dehors."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0093","level":1,"expression":"put out","construction_type":"phrasal_verb","meanings":[{"translation":"éteindre ; déranger","example":"The firefighters put out the fire.","example_fr":"Les pompiers ont éteint l'incendie."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0094","level":1,"expression":"put up with","construction_type":"phrasal_prepositional_verb","meanings":[{"translation":"supporter ; tolérer","example":"I can't put up with this noise.","example_fr":"Je ne supporte pas ce bruit."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"Three-part construction; the object follows with and the expression is not separable.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0095","level":1,"expression":"run away","construction_type":"phrasal_verb","meanings":[{"translation":"s'enfuir","example":"The dog ran away from home.","example_fr":"Le chien s'est enfui de la maison."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0096","level":1,"expression":"run out of","construction_type":"phrasal_verb","meanings":[{"translation":"ne plus avoir de ; être à court de","example":"We've run out of milk.","example_fr":"Nous n'avons plus de lait."}],"grammar":{"transitivity":"transitive","separable":false},"british_usage_note":"The example requires run out of + noun.","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0097","level":1,"expression":"set off","construction_type":"phrasal_verb","meanings":[{"translation":"partir ; déclencher","example":"We set off early to avoid traffic.","example_fr":"Nous sommes partis tôt pour éviter les embouteillages."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0098","level":1,"expression":"set up","construction_type":"phrasal_verb","meanings":[{"translation":"installer ; organiser ; créer","example":"They set up a meeting for Monday.","example_fr":"Ils ont organisé une réunion pour lundi."}],"grammar":{"transitivity":"transitive","separable":true},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0099","level":1,"expression":"show up","construction_type":"phrasal_verb","meanings":[{"translation":"se présenter ; arriver (souvent de façon attendue)","example":"He didn't show up for the interview.","example_fr":"Il ne s'est pas présenté à l'entretien."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"},{"id":"PV0100","level":1,"expression":"sit down","construction_type":"phrasal_verb","meanings":[{"translation":"s'asseoir","example":"Please sit down and make yourself comfortable.","example_fr":"Assieds-toi et mets-toi à l'aise, s'il te plaît."}],"grammar":{"transitivity":"intransitive","separable":false},"british_usage_note":"","ipa":null,"validation_status":"editorial_reviewed"}]
+;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/* Exercices générés à partir de la base : 1 traduction par sens,
+   + 1 phrase à trous quand l'exemple contient l'expression. */
+function quizFor(e: DbEntry): Quiz[] {
+  const qs: Quiz[] = [];
+  const re = new RegExp(escapeRegExp(e.expression), "i");
+  e.meanings.forEach((m) => {
+    qs.push({ t: "trad", q: m.translation, a: [e.expression] });
+    const s = m.example || "";
+    const found = s.match(re);
+    if (found) qs.push({ t: "gap", s: s.replace(re, "___"), a: [found[0], e.expression] });
+  });
+  return qs;
+}
+
+function adapt(e: DbEntry): Verb {
+  return {
+    id: e.id,
+    v: e.expression,
+    ipa: e.ipa || "",
+    fr: e.meanings[0] ? e.meanings[0].translation : "",
+    fr2: e.meanings.length > 1 ? e.meanings.slice(1).map((m) => m.translation).join(" · ") : "",
+    senses: e.meanings.map((m) => ({ en: "", fr: m.translation })),
+    ex: e.meanings.slice(0, 2).map((m) => [m.example, m.example_fr] as Ex),
+    sep: !!e.grammar.separable,
+    note: e.british_usage_note || "",
+    level: e.level,
+    ctype: e.construction_type,
+    quiz: quizFor(e),
+  };
+}
+
+const VERBS: Verb[] = DATABASE.map(adapt);
+
+/* Migration : identifiants du socle V1 -> identifiants de la base de référence */
+const OLD_ID_TO_EXPR: Record<string, string> = {
+  "get-up": "get up",
+  "wake-up": "wake up",
+  "sit-down": "sit down",
+  "stand-up": "stand up",
+  "come-back": "come back",
+  "go-back": "go back",
+  "go-on": "go on",
+  "come-on": "come on",
+  "give-up": "give up",
+  "put-on": "put on",
+  "take-off": "take off",
+  "turn-on": "turn on",
+  "turn-off": "turn off",
+  "turn-up": "turn up",
+  "turn-down": "turn down",
+  "look-for": "look for",
+  "look-after": "look after",
+  "look-forward-to": "look forward to",
+  "find-out": "find out",
+  "pick-up": "pick up",
+  "put-off": "put off",
+  "carry-on": "carry on",
+  "set-off": "set off",
+  "hang-out": "hang out",
+  "sort-out": "sort out",
+  "check-in": "check in",
+  "come-in": "come in",
+  "come-out": "come out",
+  "go-out": "go out",
+  "go-up": "go up",
+  "go-down": "go down",
+  "grow-up": "grow up",
+  "hurry-up": "hurry up",
+  "get-on": "get on",
+  "get-off": "get off",
+  "get-in": "get in",
+  "get-out": "get out",
+  "take-out": "take out",
+  "put-down": "put down",
+  "pick-out": "pick out",
+  "throw-away": "throw away",
+  "try-on": "try on",
+  "pay-back": "pay back",
+  "turn-into": "turn into",
+  "break-down": "break down",
+  "look-out": "look out",
+  "look-up": "look up",
+  "run-out": "run out",
+  "give-back": "give back",
+  "come-over": "come over",
+  "turn-around": "turn around",
+};
 /* ==================== Moteur de répétition (méthode des J) ==================== */
 
 const INTERVALS = [1, 3, 7, 14, 30, 60]; // J1, J3, J7, J14, J30, J60 (J0 = découverte)
@@ -550,7 +235,18 @@ function loadProgress(): Progress {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const p = JSON.parse(raw);
-      if (p && p.disc) return { disc: p.disc, act: p.act || {} };
+      if (p && p.disc) {
+        // migration : anciens identifiants du socle -> identifiants de la base de référence
+        const byExpr: Record<string, string> = {};
+        VERBS.forEach((v) => { byExpr[norm(v.v)] = v.id; });
+        const disc: Record<string, Entry> = {};
+        Object.keys(p.disc).forEach((oldId) => {
+          const expr = OLD_ID_TO_EXPR[oldId];
+          const newId = expr ? byExpr[norm(expr)] : (VERBS.some((v) => v.id === oldId) ? oldId : "");
+          if (newId) disc[newId] = p.disc[oldId];
+        });
+        return { disc, act: p.act || {} };
+      }
     }
   } catch (e) { /* stockage indisponible : on repart de zéro */ }
   return { disc: {}, act: {} };
@@ -692,7 +388,7 @@ function Fiche({ verb, entry, onClose, onStart }: {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-2xl font-extrabold text-slate-900">{verb.v}</h2>
-            <p className="text-sm text-slate-500 font-mono">/{verb.ipa}/</p>
+            {verb.ipa && <p className="text-sm text-slate-500 font-mono">/{verb.ipa}/</p>}
           </div>
           <div className="flex items-center gap-2">
             <button onClick={() => speak(verb.v)}
@@ -709,6 +405,9 @@ function Fiche({ verb, entry, onClose, onStart }: {
         <div className="flex flex-wrap gap-2">
           <StatusBadge s={st || "à apprendre"} />
           <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">Niveau {verb.level}</span>
+          {verb.ctype && CONSTRUCTION_LABEL[verb.ctype] && (
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-teal-100 text-teal-700">{CONSTRUCTION_LABEL[verb.ctype]}</span>
+          )}
           <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${verb.sep ? "bg-sky-100 text-sky-700" : "bg-slate-100 text-slate-600"}`}>
             {verb.sep ? "Séparable" : "Non séparable"}
           </span>
@@ -730,8 +429,10 @@ function Fiche({ verb, entry, onClose, onStart }: {
             {verb.senses.map((s, i) => (
               <li key={i} className="text-sm text-slate-700">
                 <span className="font-semibold text-slate-900">{s.fr}</span>
-                <span className="text-slate-400"> · </span>
-                <span className="italic">{s.en}</span>
+                {s.en ? (<>
+                  <span className="text-slate-400"> · </span>
+                  <span className="italic">{s.en}</span>
+                </>) : null}
               </li>
             ))}
           </ul>
@@ -1185,7 +886,7 @@ function CarMode({ questions, onAnswer, onExit }: {
 
 /* ==================== Application principale ==================== */
 
-export default function App() {
+function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [tab, setTab] = useState<"home" | "learn" | "revise" | "stats">("home");
   const [ficheId, setFicheId] = useState<string | null>(null);
@@ -1351,8 +1052,8 @@ export default function App() {
           </button>
 
           <div className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-600">
-            <p className="font-semibold text-slate-800 mb-1">📌 Version socle (V1)</p>
-            Échantillon de {VERBS.length} verbes du niveau 1. Les 500 verbes, le professeur vocal et le mode conduite arrivent dans les prochaines étapes.
+            <p className="font-semibold text-slate-800 mb-1">📌 Progression</p>
+            Niveau 1 : {VERBS.length} expressions de la base de référence intégrées. Les niveaux 2 à 5 (400 expressions), le suivi des sens un par un et le mode conduite complet arrivent dans les prochaines étapes.
           </div>
         </main>
       )}
@@ -1504,3 +1205,21 @@ export default function App() {
     </div>
   );
 }
+</script>
+<script>
+  (function () {
+    var src = document.getElementById("app-src").textContent;
+    try {
+      var out = Babel.transform(src, {
+        filename: "app.tsx",
+        presets: [["typescript", { isTSX: true, allExtensions: true }], ["react", {}]]
+      }).code;
+      new Function("React", "ReactDOM", out + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));")(React, ReactDOM);
+    } catch (e) {
+      document.getElementById("root").innerHTML =
+        '<p style="padding:20px;font-family:sans-serif">Erreur de chargement : ' + e.message + "</p>";
+    }
+  })();
+</script>
+</body>
+</html>
