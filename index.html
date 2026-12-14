@@ -18,7 +18,6 @@
     start_url: location.origin + location.pathname,
     scope: location.origin + "/phrasal-verbs-coach/",
     display: "standalone",
-    orientation: "portrait",
     background_color: "#f8fafc",
     theme_color: "#4f46e5",
     icons: [{
@@ -64,7 +63,7 @@ const { useEffect, useMemo, useState, useRef } = React;
    pour ajouter les 500 verbes, on complète uniquement VERBS.
    ============================================================ */
 
-const APP_VERSION = "v1.12";
+const APP_VERSION = "v1.14";
 
 type Sense = { en: string; fr: string };
 type Ex = [string, string];
@@ -82,6 +81,7 @@ type Verb = {
   note?: string;        // remarques d'usage
   level: number;
   ctype?: string;       // type de construction (base de référence)
+  prio?: number;        // ordre de priorité d'apprentissage
   quiz: Quiz[];
 };
 
@@ -135,9 +135,30 @@ function quizFor(e: DbEntry): Quiz[] {
   return qs;
 }
 
-function adapt(e: DbEntry): Verb {
+/* Ordre de priorité PROVISOIRE (pédagogique) : l'essentiel du quotidien
+   d'abord, le reste suit l'ordre de la base. Pour une priorisation par
+   fréquence réelle : remplacer cette liste ou ajouter "frequency_rank"
+   dans la base de référence. */
+const CORE_ORDER: string[] = [
+  "get up", "hurry up", "come on", "sit down", "come in", "come back", "be back", "go back", "go out", "come over",
+  "pick up", "put on", "get on", "get off", "get in", "get out", "look for", "look at", "look after", "look up",
+  "look out", "look forward to", "find out", "give up", "give back", "put off", "put away", "put up with", "run out of",
+  "break down", "check in", "check out", "call back", "hang up", "hang on", "hold on", "carry on", "go on", "set off",
+  "set up", "catch up", "clean up", "calm down", "cheer up", "dress up", "eat out", "drop off", "drop by", "fill in",
+  "figure out", "deal with", "end up", "get back", "get away", "get by", "get over", "get together", "go away", "go off",
+  "go over", "go through", "grow up", "keep on", "keep up", "come up", "come up with", "come along", "come across",
+  "show up", "move in", "move out", "make up", "point out", "let down", "leave out", "fall down", "fall out", "fall apart",
+  "fall behind with", "break in", "break up", "bring back", "bring up", "call off", "cut off", "cut down on", "head for",
+  "ask for", "ask out", "back up", "fill out", "get along with", "run away",
+  "come out", "hang out", "go ahead", "give in", "look around", "put out", "carry out",
+];
+
+function adapt(e: DbEntry, dbIndex: number): Verb {
+  const coreIdx = CORE_ORDER.indexOf(e.expression.toLowerCase());
+  const prio = coreIdx >= 0 ? coreIdx : 1000 + dbIndex;
   return {
     id: e.id,
+    prio,
     v: e.expression,
     ipa: e.ipa || "",
     fr: e.meanings[0] ? e.meanings[0].translation : "",
@@ -152,7 +173,7 @@ function adapt(e: DbEntry): Verb {
   };
 }
 
-const VERBS: Verb[] = DATABASE.map(adapt);
+const VERBS: Verb[] = DATABASE.map(adapt).sort((x, y) => (x.prio || 9999) - (y.prio || 9999));
 
 /* Migration : identifiants du socle V1 -> identifiants de la base de référence */
 const OLD_ID_TO_EXPR: Record<string, string> = {
@@ -631,6 +652,7 @@ type CarQ = {
   answers: string[];
   answerLang: "fr" | "en";
   answerDisplay: string;
+  focus: string;         // ce qui s'affiche à l'écran (sans révéler la réponse)
   example: Ex;
 };
 
@@ -641,18 +663,19 @@ function buildCarQuestions(verbIds: string[], max = 10): CarQ[] {
     if (!v) return;
     const trad = v.quiz.find((q) => q.t === "trad");
     if (trad) {
-      qs.push({ verbId: v.id, dir: "fr2en", prompt: `Comment dit-on en anglais : ${trad.q} ?`, promptLang: "fr", answers: trad.a, answerLang: "en", answerDisplay: v.v, example: v.ex[0] });
+      qs.push({ verbId: v.id, dir: "fr2en", prompt: `Comment dit-on en anglais : ${trad.q} ?`, promptLang: "fr", answers: trad.a, answerLang: "en", answerDisplay: v.v, focus: trad.q || v.fr, example: v.ex[0] });
     }
-    qs.push({ verbId: v.id, dir: "en2fr", prompt: `What does "${v.v}" mean?`, promptLang: "en", answers: [v.fr], answerLang: "fr", answerDisplay: v.fr, example: v.ex[0] });
+    qs.push({ verbId: v.id, dir: "en2fr", prompt: `What does "${v.v}" mean?`, promptLang: "en", answers: [v.fr], answerLang: "fr", answerDisplay: v.fr, focus: v.v, example: v.ex[0] });
   });
   return shuffle(qs).slice(0, max);
 }
 
-function CarMode({ questions, onAnswer, onExit }: {
-  questions: CarQ[];
+function CarMode({ pool, onAnswer, onExit }: {
+  pool: string[];
   onAnswer: (verbId: string, correct: boolean) => void;
   onExit: () => void;
 }) {
+  const [series, setSeries] = useState<CarQ[]>([]);
   const [idx, setIdx] = useState(0);
   const [phase, setPhase] = useState<"listening" | "feedback" | "done">("listening");
   const [heard, setHeard] = useState("");
@@ -660,14 +683,16 @@ function CarMode({ questions, onAnswer, onExit }: {
   const [slow, setSlow] = useState(false);
   const [noMic, setNoMic] = useState(false);
   const [typed, setTyped] = useState("");
+  const [seriesNo, setSeriesNo] = useState(1);
   const scoreRef = useRef({ ok: 0, ko: 0 });
   const genRef = useRef(0);
   const missRef = useRef(0);
   const recRef = useRef<{ abort?: () => void } | null>(null);
   const slowRef = useRef(false);
-  const wakeRef = useRef<{ release?: () => Promise<void> } | null>(null);
   const phaseRef = useRef(phase); phaseRef.current = phase;
   const idxRef = useRef(idx); idxRef.current = idx;
+  const seriesRef = useRef<CarQ[]>([]);
+  const wakeRef = useRef<{ release?: () => Promise<void> } | null>(null);
 
   /* Écran maintenu allumé pendant la séance (Wake Lock) */
   const acquireWake = async () => {
@@ -680,13 +705,20 @@ function CarMode({ questions, onAnswer, onExit }: {
     try { wakeRef.current?.release?.(); } catch (e) { /* ignore */ }
     wakeRef.current = null;
   };
+
+  const stopEverything = () => {
+    genRef.current++;
+    try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
+    try { window.speechSynthesis?.cancel(); } catch (e) { /* ignore */ }
+  };
+  const exit = () => { stopEverything(); releaseWake(); onExit(); };
+
   useEffect(() => {
     acquireWake();
     const onVis = () => {
       if (document.visibilityState === "visible") {
         acquireWake();
-        // si le téléphone s'est mis en veille malgré tout, on relance la question en cours
-        if (phaseRef.current === "listening") askQuestion(idxRef.current, slowRef.current);
+        if (phaseRef.current === "listening") askQuestion(seriesRef.current, idxRef.current, slowRef.current);
       }
     };
     document.addEventListener("visibilitychange", onVis);
@@ -696,17 +728,8 @@ function CarMode({ questions, onAnswer, onExit }: {
     };
   }, []);
 
-  const stopEverything = () => {
-    genRef.current++;
-    try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
-    try { window.speechSynthesis?.cancel(); } catch (e) { /* ignore */ }
-  };
-  const exit = () => { stopEverything(); onExit(); };
-
-  useEffect(() => () => stopEverything(), []);
-
-  const startListening = (i: number, gen: number) => {
-    const qq = questions[i];
+  const startListening = (sr: CarQ[], i: number, gen: number) => {
+    const qq = sr[i];
     if (!qq) return;
     if (!speechRecognitionAvailable()) { setNoMic(true); return; }
     try {
@@ -723,16 +746,16 @@ function CarMode({ questions, onAnswer, onExit }: {
         got = true;
         const alts: string[] = [];
         for (let k = 0; k < ev.results[0].length; k++) alts.push(ev.results[0][k].transcript || "");
-        handleUtterance(i, alts);
+        handleUtterance(sr, i, alts);
       };
       rec.onerror = () => { /* no-speech, not-allowed… géré dans onend */ };
       rec.onend = () => {
         if (gen !== genRef.current || got) return;
         missRef.current += 1;
         if (missRef.current <= 2) {
-          startListening(i, gen);
+          startListening(sr, i, gen);
         } else {
-          handleUtterance(i, [""]);
+          handleUtterance(sr, i, [""]);
         }
       };
       recRef.current = rec;
@@ -740,12 +763,23 @@ function CarMode({ questions, onAnswer, onExit }: {
     } catch (e) { setNoMic(true); }
   };
 
-  const askQuestion = async (i: number, slowRate: boolean) => {
-    const qq = questions[i];
-    if (!qq) {
-      setPhase("done");
-      const { ok, ko } = scoreRef.current;
-      await speakText(`Séance terminée. Score : ${ok} sur ${ok + ko}.`, "fr-FR", 0.95);
+  const askQuestion = async (sr: CarQ[], i: number, slowRate: boolean) => {
+    if (!sr.length) return;
+    if (i >= sr.length) {
+      // série terminée : on enchaîne automatiquement sur une nouvelle série
+      const s2 = buildCarQuestions(pool, 10);
+      setSeries(s2);
+      seriesRef.current = s2;
+      setIdx(0);
+      setSeriesNo((n) => n + 1);
+      setPhase("listening");
+      setFb(null);
+      setHeard("");
+      const gen = ++genRef.current;
+      missRef.current = 0;
+      await speakText("Série terminée ! On continue avec une nouvelle série.", "fr-FR", 0.95);
+      if (gen !== genRef.current) return;
+      startListening(s2, 0, gen);
       return;
     }
     const gen = ++genRef.current;
@@ -754,13 +788,14 @@ function CarMode({ questions, onAnswer, onExit }: {
     setPhase("listening");
     setFb(null);
     setHeard("");
-    await speakText(qq.prompt, qq.promptLang === "fr" ? "fr-FR" : "en-GB", slowRate ? 0.72 : 0.95);
+    await speakText(sr[i].prompt, sr[i].promptLang === "fr" ? "fr-FR" : "en-GB", slowRate ? 0.72 : 0.95);
     if (gen !== genRef.current) return;
-    startListening(i, gen);
+    startListening(sr, i, gen);
   };
 
-  const markAnswer = async (i: number, correct: boolean) => {
-    const qq = questions[i];
+  const markAnswer = async (sr: CarQ[], i: number, correct: boolean) => {
+    const qq = sr[i];
+    if (!qq) return;
     scoreRef.current[correct ? "ok" : "ko"]++;
     onAnswer(qq.verbId, correct);
     setFb({ correct, answer: qq.answerDisplay });
@@ -777,24 +812,24 @@ function CarMode({ questions, onAnswer, onExit }: {
       await speakText(qq.example[0], "en-GB", slowRef.current ? 0.75 : 0.95);
     }
     await new Promise((r) => setTimeout(r, 500));
-    askQuestion(i + 1, slowRef.current);
+    askQuestion(sr, i + 1, slowRef.current);
   };
 
-  const handleUtterance = (i: number, alts: string[]) => {
-    const qq = questions[i];
+  const handleUtterance = (sr: CarQ[], i: number, alts: string[]) => {
+    const qq = sr[i];
     if (!qq) return;
     const t = alts[0] || "";
     setHeard(t);
     const n = norm(t);
-    if (!n) { markAnswer(i, false); return; }
-    if (/(repete|répète|repeat|encore une fois)/.test(n)) { askQuestion(i, slowRef.current); return; }
-    if (/(plus lentement|lentement|slower|slow down)/.test(n)) { slowRef.current = true; setSlow(true); askQuestion(i, true); return; }
-    if (/(passe|pass|skip|suivant|next question)/.test(n)) { markAnswer(i, false); return; }
-    if (/(arrete|arrête|stop|quitte|termine)/.test(n)) { setPhase("done"); speakText("Séance arrêtée. Bonne route !", "fr-FR"); return; }
+    if (!n) { markAnswer(sr, i, false); return; }
+    if (/(repete|répète|repeat|encore une fois)/.test(n)) { askQuestion(sr, i, slowRef.current); return; }
+    if (/(plus lentement|lentement|slower|slow down)/.test(n)) { slowRef.current = true; setSlow(true); askQuestion(sr, i, true); return; }
+    if (/(passe|pass|skip|suivant|next question)/.test(n)) { markAnswer(sr, i, false); return; }
+    if (/(arrete|arrête|stop|quitte|termine)/.test(n)) { setPhase("done"); releaseWake(); speakText("Séance arrêtée. Bonne route !", "fr-FR"); return; }
     if (/(indice|aide|hint)/.test(n)) {
       const first = qq.answers[0].split(" ")[0];
       speakText(qq.answerLang === "en" ? `Hint: it starts with ${first}.` : `Indice : cela commence par ${first}.`, qq.answerLang === "en" ? "en-GB" : "fr-FR")
-        .then(() => startListening(i, genRef.current));
+        .then(() => startListening(sr, i, genRef.current));
       return;
     }
     const answers = qq.answers.map(norm).filter(Boolean);
@@ -809,54 +844,66 @@ function CarMode({ questions, onAnswer, onExit }: {
     if (!correct && alts.length > 1) {
       correct = alts.slice(1).some((alt) => {
         const na = norm(alt);
-        return answers.some((a) => (qq.answerLang === "en" ? (na === a || na.includes(a)) : (na === a || na.includes(a) || (na.length >= 4 && a.includes(na)))));
+        return answers.some((a) => (na === a || na.includes(a) || (na.length >= 4 && a.includes(na))));
       });
     }
-    markAnswer(i, correct);
+    markAnswer(sr, i, correct);
   };
 
-  // Lancement automatique de la première question
-  useEffect(() => { askQuestion(0, false); /* eslint-disable-next-line */ }, []);
+  // Lancement automatique de la première série
+  useEffect(() => {
+    const s0 = buildCarQuestions(pool, 10);
+    seriesRef.current = s0;
+    setSeries(s0);
+    askQuestion(s0, 0, false);
+    /* eslint-disable-next-line */
+  }, []);
 
   const { ok, ko } = scoreRef.current;
+  const q = series[idx];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950 text-white flex flex-col">
-      <div className="flex items-center justify-between px-5 pt-5">
-        <span className="text-lg font-bold">🚗 Mode voiture</span>
-        <button onClick={exit} className="px-4 py-2 rounded-full bg-white/10 text-sm font-semibold hover:bg-white/20 transition">
+    <div className="fixed inset-0 z-50 bg-gradient-to-b from-sky-100 via-white to-amber-50 text-slate-900 flex flex-col">
+      <div className="flex items-center justify-between px-4 sm:px-6 pt-4 gap-2">
+        <span className="px-3 py-1.5 rounded-full bg-white shadow-sm font-bold text-sm">🚗 Mode voiture</span>
+        <span className="px-3 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">Série n°{seriesNo}</span>
+        <button onClick={exit} className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition">
           Terminer
         </button>
       </div>
 
       {phase !== "done" && (
-        <div className="flex-1 flex flex-col items-center justify-center px-6 text-center gap-6">
-          <div className="text-7xl">{phase === "listening" ? "🎙️" : fb?.correct ? "✅" : "❌"}</div>
-          {phase === "listening" && (
-            <>
-              <p className="text-xl font-semibold text-slate-300 animate-pulse">Je vous écoute…</p>
-              <p className="text-xs text-slate-500">Commandes vocales : « Répète », « Plus lentement », « Indice », « Passe », « Arrête »</p>
-            </>
-          )}
-          {phase === "feedback" && fb && (
-            <>
-              <p className={`text-2xl font-extrabold ${fb.correct ? "text-emerald-400" : "text-rose-400"}`}>
-                {fb.correct ? "Correct !" : "Presque !"}
+        <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-8 text-center gap-4 overflow-y-auto">
+          {q && (
+            <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-8 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-indigo-400">
+                {q.dir === "fr2en" ? "Traduisez en anglais" : "Que signifie ?"}
               </p>
-              {!fb.correct && <p className="text-xl font-bold">Réponse : {fb.answer}</p>}
-            </>
+              <p className="text-3xl sm:text-5xl font-extrabold text-indigo-700 leading-tight">{q.focus}</p>
+              {phase === "listening" && (
+                <p className="text-lg font-semibold text-slate-600 animate-pulse">🎙️ Je vous écoute…</p>
+              )}
+              {phase === "feedback" && fb && (
+                <p className={`text-2xl font-extrabold ${fb.correct ? "text-emerald-500" : "text-rose-500"}`}>
+                  {fb.correct ? "✅ Correct !" : "❌ Presque !"}
+                </p>
+              )}
+              {phase === "feedback" && fb && !fb.correct && (
+                <p className="text-xl font-bold text-slate-800">Réponse : {fb.answer}</p>
+              )}
+              {heard && <p className="text-sm text-slate-400 italic">« {heard} »</p>}
+            </div>
           )}
-          {heard && <p className="text-base text-slate-400 italic">« {heard} »</p>}
 
           {noMic && (
-            <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 text-sm text-amber-200 space-y-3">
-              <p>🎙️ La reconnaissance vocale n'est pas disponible ici. Utilisez Chrome sur Android (elle y est gratuite), ou répondez ci-dessous à l'écrit.</p>
+            <div className="rounded-2xl bg-amber-100 border border-amber-300 p-4 text-sm text-amber-900 space-y-3 max-w-lg w-full">
+              <p>🎙️ La reconnaissance vocale n'est pas disponible ici. Utilisez Chrome sur Android, ou répondez ci-dessous à l'écrit.</p>
               <div className="flex gap-2">
                 <input value={typed} onChange={(e) => setTyped(e.target.value)}
                        placeholder="Réponse écrite…"
-                       className="flex-1 rounded-xl bg-slate-800 border border-slate-600 px-3 py-2 text-white" />
-                <button onClick={() => { handleUtterance(idx, [typed]); setTyped(""); }}
-                        className="px-4 py-2 rounded-xl bg-indigo-600 font-semibold">OK</button>
+                       className="flex-1 rounded-xl bg-white border border-amber-300 px-3 py-2" />
+                <button onClick={() => { handleUtterance(seriesRef.current, idx, [typed]); setTyped(""); }}
+                        className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold">OK</button>
               </div>
             </div>
           )}
@@ -867,17 +914,18 @@ function CarMode({ questions, onAnswer, onExit }: {
         <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
           <p className="text-6xl">🏁</p>
           <p className="text-2xl font-extrabold">Séance terminée</p>
-          <p className="text-lg text-slate-300">{ok} réussie(s) · {ko} erreur(s)</p>
-          <button onClick={exit} className="mt-4 px-8 py-3 rounded-2xl bg-indigo-600 font-bold hover:bg-indigo-500 transition">
+          <p className="text-lg text-slate-600">{ok} réussie(s) · {ko} erreur(s)</p>
+          <button onClick={exit} className="mt-4 px-8 py-3 rounded-2xl bg-indigo-600 text-white font-bold hover:bg-indigo-500 transition">
             Retour à l'application
           </button>
         </div>
       )}
 
       {phase !== "done" && (
-        <div className="pb-8 text-center text-sm text-slate-500">
-          Question {Math.min(idx + 1, questions.length)} / {questions.length} · ✅ {ok} · ❌ {ko}
-          {slow && <span className="ml-2 text-amber-400">· rythme lent</span>}
+        <div className="pb-5 text-center text-sm text-slate-500">
+          ✅ {ok} · ❌ {ko} · question {Math.min(idx + 1, series.length || 1)} / {series.length || 10}
+          {slow && <span className="ml-2 text-amber-600 font-semibold">· rythme lent</span>}
+          <p className="text-xs text-slate-400 mt-1">« Répète » · « Plus lentement » · « Indice » · « Passe » · « Arrête »</p>
         </div>
       )}
     </div>
@@ -908,7 +956,7 @@ function App() {
   const discovered = VERBS.filter((v) => progress.disc[v.id]);
   const due = discovered.filter((v) => progress.disc[v.id].next <= today);
   const acquired = discovered.filter((v) => (progress.disc[v.id].iv >= INTERVALS.length));
-  const nextNew = VERBS.filter((v) => !progress.disc[v.id]).slice(0, 5);
+  const nextNew = VERBS.filter((v) => !progress.disc[v.id]).slice(0, 10);
   const streak = streakOf(progress.act);
   const totalRev = Object.values(progress.disc).reduce((s, e) => s + e.rev, 0);
   const totalOk = Object.values(progress.disc).reduce((s, e) => s + e.ok, 0);
@@ -926,6 +974,22 @@ function App() {
       return touch({ ...p, disc });
     });
     setFicheId(null);
+  };
+
+  /* Ajoute les 10 prochaines expressions par ordre de priorité */
+  const addTen = () => {
+    setProgress((p) => {
+      const disc = { ...p.disc };
+      let added = 0;
+      for (const v of VERBS) {
+        if (added >= 10) break;
+        if (!disc[v.id]) {
+          disc[v.id] = { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 };
+          added++;
+        }
+      }
+      return added ? touch({ ...p, disc }) : p;
+    });
   };
 
   const recordAnswer = (verbId: string, correct: boolean) => {
@@ -963,7 +1027,7 @@ function App() {
   if (carMode) {
     const pool = discovered.length > 0 ? discovered.map((v) => v.id) : VERBS.map((v) => v.id);
     return (
-      <CarMode questions={buildCarQuestions(pool, 10)} onAnswer={recordAnswer}
+      <CarMode pool={pool} onAnswer={recordAnswer}
                onExit={() => setCarMode(false)} />
     );
   }
@@ -1029,11 +1093,15 @@ function App() {
 
           {nextNew.length > 0 && (
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-              <p className="font-bold text-slate-900 mb-1">🆕 Nouveaux verbes à découvrir</p>
-              <p className="text-sm text-slate-500 mb-3">Prochains de la liste : {nextNew.map((v) => v.v).join(", ")}</p>
+              <p className="font-bold text-slate-900 mb-1">🆕 Prochaines expressions à apprendre</p>
+              <p className="text-sm text-slate-700 mb-3">{nextNew.map((v) => v.v).join(" · ")}</p>
+              <button onClick={addTen}
+                      className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold hover:opacity-90 active:scale-[0.99] transition">
+                ➕ Ajouter {Math.min(10, nextNew.length)} verbe{Math.min(10, nextNew.length) > 1 ? "s" : ""} à mes révisions
+              </button>
               <button onClick={() => setTab("learn")}
-                      className="w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-700 font-semibold hover:bg-indigo-100 transition">
-                Ouvrir les fiches
+                      className="w-full mt-2 py-2 rounded-xl text-indigo-600 text-sm font-semibold hover:bg-indigo-50 transition">
+                Ou ouvrir les fiches d'abord
               </button>
             </div>
           )}
