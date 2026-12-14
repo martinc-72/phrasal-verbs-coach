@@ -1,66 +1,14 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4f46e5">
-<title>Phrasal Verbs Coach</title>
-<script>
-/* PWA : manifeste + icône générés localement, puis enregistrement du service worker */
-(function () {
-  var icon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='#4f46e5'/><rect x='90' y='150' width='330' height='40' rx='20' fill='#ffffff'/><rect x='90' y='240' width='250' height='40' rx='20' fill='#c7d2fe'/><rect x='90' y='330' width='300' height='40' rx='20' fill='#ffffff'/></svg>";
-  var manifest = {
-    name: "Phrasal Verbs Coach",
-    short_name: "PVC",
-    description: "Apprenez les 500 phrasal verbs de l'anglais britannique",
-    lang: "fr",
-    id: "phrasal-verbs-coach",
-    start_url: location.origin + location.pathname,
-    scope: location.origin + "/phrasal-verbs-coach/",
-    display: "standalone",
-    orientation: "portrait",
-    background_color: "#f8fafc",
-    theme_color: "#4f46e5",
-    icons: [{
-      src: "data:image/svg+xml," + encodeURIComponent(icon),
-      sizes: "any",
-      type: "image/svg+xml",
-      purpose: "any maskable"
-    }]
-  };
-  var link = document.createElement("link");
-  link.rel = "manifest";
-  link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
-  document.head.appendChild(link);
-})();
-if ("serviceWorker" in navigator && location.protocol === "https:") {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* hors connexion pas encore prêt */ });
-  });
-}
-</script>
-<script src="https://cdn.tailwindcss.com"></script>
-<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
-<style>
-  * { -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  #root { min-height: 100vh; }
-</style>
-</head>
-<body>
-<div id="root"></div>
-<noscript>Activez JavaScript pour utiliser l'application.</noscript>
-<script type="text/plain" id="app-src">
-
-const { useEffect, useMemo, useState, useRef } = React;
+import React, { useEffect, useMemo, useState, useRef } from "react";
 
 /* ============================================================
-   PHRASAL VERBS COACH — Socle V1
+   Fait par Martin CATTEAU avec Vibe !
+   ------------------------------------------------------------
+   PHRASAL VERBS COACH — Niveau 1 en cours
    Données pédagogiques séparées du code :
    pour ajouter les 500 verbes, on complète uniquement VERBS.
    ============================================================ */
+
+const APP_VERSION = "v1.11";
 
 type Sense = { en: string; fr: string };
 type Ex = [string, string];
@@ -337,6 +285,241 @@ const VERBS: Verb[] = [
     sep: false, level: 1,
     quiz: [{ t: "gap", s: "We ___ at the hotel around three.", a: ["checked in"] },
            { t: "trad", q: "s'enregistrer (hôtel, aéroport)", a: ["check in"] }],
+  },
+  {
+    id: "come-in", v: "come in", ipa: "kʌm ɪn", fr: "entrer",
+    senses: [{ en: "to enter a room", fr: "entrer" }],
+    ex: [["Come in and sit down.", "Entrez et asseyez-vous."],
+         ["Come in, the door is open.", "Entrez, la porte est ouverte."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___ and sit down, please.", a: ["come in"] },
+           { t: "trad", q: "entrer (dans une pièce)", a: ["come in"] }],
+  },
+  {
+    id: "come-out", v: "come out", ipa: "kʌm aʊt", fr: "sortir", fr2: "paraître (livre, film)",
+    senses: [{ en: "to leave a place", fr: "sortir" },
+             { en: "to be released", fr: "paraître, sortir" }],
+    ex: [["He came out of the shop.", "Il est sorti du magasin."],
+         ["Her new book comes out next month.", "Son nouveau livre paraît le mois prochain."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Her new film ___ next month.", a: ["comes out"] },
+           { t: "trad", q: "sortir ; paraître", a: ["come out"] }],
+  },
+  {
+    id: "go-out", v: "go out", ipa: "ɡəʊ aʊt", fr: "sortir", fr2: "s'éteindre (lumière, feu)",
+    senses: [{ en: "to leave home for leisure", fr: "sortir (loisirs)" },
+             { en: "to stop burning or shining", fr: "s'éteindre" }],
+    ex: [["We went out for dinner.", "Nous sommes sortis dîner."],
+         ["The lights went out.", "Les lumières se sont éteintes."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Do you want to ___ tonight?", a: ["go out"] },
+           { t: "trad", q: "sortir (loisirs) ; s'éteindre", a: ["go out"] }],
+  },
+  {
+    id: "go-up", v: "go up", ipa: "ɡəʊ ʌp", fr: "monter", fr2: "augmenter (prix)",
+    senses: [{ en: "to rise", fr: "monter, augmenter" }],
+    ex: [["Prices went up again.", "Les prix ont encore augmenté."],
+         ["She went up to her room.", "Elle est montée dans sa chambre."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "House prices ___ every year.", a: ["go up"] },
+           { t: "trad", q: "monter ; augmenter (prix)", a: ["go up"] }],
+  },
+  {
+    id: "go-down", v: "go down", ipa: "ɡəʊ daʊn", fr: "descendre", fr2: "baisser (prix)",
+    senses: [{ en: "to move to a lower level", fr: "descendre" },
+             { en: "to decrease", fr: "baisser, diminuer" }],
+    ex: [["The temperature went down overnight.", "La température a baissé pendant la nuit."],
+         ["He went down the stairs quietly.", "Il est descendu l'escalier sans bruit."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "The temperature ___ overnight.", a: ["went down"] },
+           { t: "trad", q: "descendre ; baisser (prix)", a: ["go down"] }],
+  },
+  {
+    id: "grow-up", v: "grow up", ipa: "ɡrəʊ ʌp", fr: "grandir", fr2: "devenir adulte",
+    senses: [{ en: "to become an adult", fr: "grandir, devenir adulte" }],
+    ex: [["I grew up in Manchester.", "J'ai grandi à Manchester."],
+         ["What do you want to be when you grow up?", "Que veux-tu devenir quand tu seras grand ?"]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "I ___ in Manchester.", a: ["grew up"] },
+           { t: "trad", q: "grandir", a: ["grow up"] }],
+  },
+  {
+    id: "hurry-up", v: "hurry up", ipa: "ˈhʌri ʌp", fr: "se dépêcher",
+    senses: [{ en: "to do something more quickly", fr: "se dépêcher" }],
+    ex: [["Hurry up, the film starts soon!", "Dépêche-toi, le film commence bientôt !"],
+         ["We'd better hurry up.", "Il vaudrait mieux se dépêcher."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___, we'll miss the train!", a: ["hurry up"] },
+           { t: "trad", q: "se dépêcher", a: ["hurry up"] }],
+  },
+  {
+    id: "get-on", v: "get on", ipa: "ɡet ɒn", fr: "monter (bus, train)", fr2: "s'entendre (avec)",
+    senses: [{ en: "to enter a bus, train or plane", fr: "monter (bus, train)" },
+             { en: "to have a good relationship", fr: "s'entendre (avec)" }],
+    ex: [["We got on the bus at the station.", "Nous avons monté dans le bus à la gare."],
+         ["I get on well with my neighbours.", "Je m'entends bien avec mes voisins."]],
+    sep: false, level: 1,
+    note: "Get on = monter (bus, train) ; get in = monter (voiture).",
+    quiz: [{ t: "gap", s: "We ___ the bus at the station.", a: ["got on"] },
+           { t: "trad", q: "s'entendre (avec quelqu'un)", a: ["get on"] }],
+  },
+  {
+    id: "get-off", v: "get off", ipa: "ɡet ɒf", fr: "descendre (transport)",
+    senses: [{ en: "to leave a bus, train or plane", fr: "descendre (bus, train)" }],
+    ex: [["Get off at the next stop.", "Descendez au prochain arrêt."],
+         ["I got off the train in York.", "Je suis descendu du train à York."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___ at the next stop.", a: ["get off"] },
+           { t: "trad", q: "descendre (du bus, du train)", a: ["get off"] }],
+  },
+  {
+    id: "get-in", v: "get in", ipa: "ɡet ɪn", fr: "monter (voiture)", fr2: "rentrer (à la maison)",
+    senses: [{ en: "to enter a car or taxi", fr: "monter (voiture)" },
+             { en: "to arrive home", fr: "rentrer à la maison" }],
+    ex: [["Get in, I'll drive you.", "Monte, je te conduis."],
+         ["What time did you get in last night?", "À quelle heure es-tu rentré hier soir ?"]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___, I'll drive you home.", a: ["get in"] },
+           { t: "trad", q: "monter (voiture) ; rentrer", a: ["get in"] }],
+  },
+  {
+    id: "get-out", v: "get out", ipa: "ɡet aʊt", fr: "sortir", fr2: "s'échapper",
+    senses: [{ en: "to leave a place or vehicle", fr: "sortir" },
+             { en: "to escape", fr: "s'échapper" }],
+    ex: [["Get out of the car slowly.", "Sors de la voiture lentement."],
+         ["The cat got out of the garden.", "Le chat s'est échappé du jardin."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Get ___ of the car slowly.", a: ["out"] },
+           { t: "trad", q: "sortir ; s'échapper", a: ["get out"] }],
+  },
+  {
+    id: "take-out", v: "take out", ipa: "teɪk aʊt", fr: "sortir (prendre dehors)", fr2: "emmener",
+    senses: [{ en: "to take someone or something outside", fr: "sortir, emmener" }],
+    ex: [["He took me out for my birthday.", "Il m'a emmené dîner pour mon anniversaire."],
+         ["Take the rubbish out, please.", "Sors la poubelle, s'il te plaît."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Take the rubbish ___, please.", a: ["out"] },
+           { t: "trad", q: "sortir ; emmener quelqu'un", a: ["take out"] }],
+  },
+  {
+    id: "put-down", v: "put down", ipa: "pʊt daʊn", fr: "poser",
+    senses: [{ en: "to place something on a surface", fr: "poser" }],
+    ex: [["Put the bags down here.", "Pose les sacs ici."],
+         ["She put down the phone.", "Elle a posé le téléphone."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Put the bags ___ here.", a: ["down"] },
+           { t: "trad", q: "poser", a: ["put down"] }],
+  },
+  {
+    id: "pick-out", v: "pick out", ipa: "pɪk aʊt", fr: "choisir",
+    senses: [{ en: "to choose from a group", fr: "choisir" }],
+    ex: [["She picked out a nice present.", "Elle a choisi un joli cadeau."],
+         ["Can you pick out the best photo?", "Peux-tu choisir la meilleure photo ?"]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Can you ___ the best photo?", a: ["pick out"] },
+           { t: "trad", q: "choisir", a: ["pick out"] }],
+  },
+  {
+    id: "throw-away", v: "throw away", ipa: "θrəʊ əˈweɪ", fr: "jeter",
+    senses: [{ en: "to put something in the bin", fr: "jeter" }],
+    ex: [["Don't throw that away!", "Ne jette pas ça !"],
+         ["I threw away my old shoes.", "J'ai jeté mes vieilles chaussures."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Don't ___ that away!", a: ["throw"] },
+           { t: "trad", q: "jeter", a: ["throw away"] }],
+  },
+  {
+    id: "try-on", v: "try on", ipa: "traɪ ɒn", fr: "essayer (un vêtement)",
+    senses: [{ en: "to put on clothes to see if they fit", fr: "essayer (un vêtement)" }],
+    ex: [["Can I try on this jumper?", "Je peux essayer ce pull ?"],
+         ["Try it on before you buy it.", "Essaie-le avant de l'acheter."]],
+    sep: true, level: 1,
+    note: "Séparable obligatoire avec un pronom : « Try it on ».",
+    quiz: [{ t: "gap", s: "Can I ___ this jumper?", a: ["try on"] },
+           { t: "trad", q: "essayer (un vêtement)", a: ["try on"] }],
+  },
+  {
+    id: "pay-back", v: "pay back", ipa: "peɪ bæk", fr: "rembourser", fr2: "rendre (de l'argent)",
+    senses: [{ en: "to return money you borrowed", fr: "rembourser, rendre" }],
+    ex: [["I'll pay you back on Friday.", "Je te rembourserai vendredi."],
+         ["He paid back the loan in two years.", "Il a remboursé le prêt en deux ans."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "I'll ___ you back on Friday.", a: ["pay"] },
+           { t: "trad", q: "rembourser ; rendre (argent)", a: ["pay back"] }],
+  },
+  {
+    id: "turn-into", v: "turn into", ipa: "tɜːn ˈɪntuː", fr: "se transformer en", fr2: "devenir",
+    senses: [{ en: "to change into something else", fr: "se transformer en" }],
+    ex: [["The sofa turns into a bed.", "Le canapé se transforme en lit."],
+         ["The town has turned into a tourist spot.", "La ville est devenue un lieu touristique."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "The sofa ___ into a bed.", a: ["turns"] },
+           { t: "trad", q: "se transformer en", a: ["turn into"] }],
+  },
+  {
+    id: "break-down", v: "break down", ipa: "breɪk daʊn", fr: "tomber en panne", fr2: "craquer (émotionnellement)",
+    senses: [{ en: "to stop working (machine, car)", fr: "tomber en panne" },
+             { en: "to start crying", fr: "craquer, fondre en larmes" }],
+    ex: [["Our car broke down on the motorway.", "Notre voiture est tombée en panne sur l'autoroute."],
+         ["She broke down in tears.", "Elle a fondu en larmes."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Our car ___ on the motorway.", a: ["broke down"] },
+           { t: "trad", q: "tomber en panne", a: ["break down"] }],
+  },
+  {
+    id: "look-out", v: "look out", ipa: "lʊk aʊt", fr: "faire attention", fr2: "attention !",
+    senses: [{ en: "to be careful", fr: "faire attention" }],
+    ex: [["Look out! There's a bus coming.", "Attention ! Un bus arrive."],
+         ["Look out for pickpockets.", "Méfiez-vous des pickpockets."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___! There's a bus coming.", a: ["look out"] },
+           { t: "trad", q: "faire attention ; attention !", a: ["look out"] }],
+  },
+  {
+    id: "look-up", v: "look up", ipa: "lʊk ʌp", fr: "chercher (dans un dictionnaire)", fr2: "consulter (une information)",
+    senses: [{ en: "to search for information", fr: "chercher, consulter" }],
+    ex: [["Look up the word in the dictionary.", "Cherche le mot dans le dictionnaire."],
+         ["I looked it up online.", "Je l'ai cherché sur Internet."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "___ the word in the dictionary.", a: ["look up"] },
+           { t: "trad", q: "chercher (dans un dictionnaire)", a: ["look up"] }],
+  },
+  {
+    id: "run-out", v: "run out", ipa: "rʌn aʊt", fr: "ne plus avoir de", fr2: "être à court de",
+    senses: [{ en: "to have no more of something", fr: "ne plus avoir de" }],
+    ex: [["We've run out of milk.", "Nous n'avons plus de lait."],
+         ["The printer ran out of ink.", "L'imprimante n'a plus d'encre."]],
+    sep: false, level: 1,
+    note: "Toujours suivi de « of » : run out of milk.",
+    quiz: [{ t: "gap", s: "We've ___ of milk.", a: ["run out"] },
+           { t: "trad", q: "ne plus avoir de (quelque chose)", a: ["run out"] }],
+  },
+  {
+    id: "give-back", v: "give back", ipa: "ɡɪv bæk", fr: "rendre",
+    senses: [{ en: "to return something to its owner", fr: "rendre" }],
+    ex: [["Give the pen back, please.", "Rends le stylo, s'il te plaît."],
+         ["He gave me back my book.", "Il m'a rendu mon livre."]],
+    sep: true, level: 1,
+    quiz: [{ t: "gap", s: "Give the pen ___, please.", a: ["back"] },
+           { t: "trad", q: "rendre (un objet)", a: ["give back"] }],
+  },
+  {
+    id: "come-over", v: "come over", ipa: "kʌm ˈəʊvə", fr: "passer (chez quelqu'un)",
+    senses: [{ en: "to visit someone's home", fr: "passer chez quelqu'un" }],
+    ex: [["Do you want to come over tonight?", "Tu veux passer ce soir ?"],
+         ["She came over for a cup of tea.", "Elle est passée boire un thé."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "Do you want to ___ tonight?", a: ["come over"] },
+           { t: "trad", q: "passer (chez quelqu'un)", a: ["come over"] }],
+  },
+  {
+    id: "turn-around", v: "turn around", ipa: "tɜːn əˈraʊnd", fr: "se retourner",
+    senses: [{ en: "to move so you face the other way", fr: "se retourner" }],
+    ex: [["Turn around and smile for the photo.", "Retourne-toi et souris pour la photo."],
+         ["She turned around to see who was calling.", "Elle s'est retournée pour voir qui l'appelait."]],
+    sep: false, level: 1,
+    quiz: [{ t: "gap", s: "___ and smile for the photo.", a: ["turn around"] },
+           { t: "trad", q: "se retourner", a: ["turn around"] }],
   },
 ];
 
@@ -781,6 +964,36 @@ function CarMode({ questions, onAnswer, onExit }: {
   const missRef = useRef(0);
   const recRef = useRef<{ abort?: () => void } | null>(null);
   const slowRef = useRef(false);
+  const wakeRef = useRef<{ release?: () => Promise<void> } | null>(null);
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+  const idxRef = useRef(idx); idxRef.current = idx;
+
+  /* Écran maintenu allumé pendant la séance (Wake Lock) */
+  const acquireWake = async () => {
+    try {
+      const nav = navigator as unknown as { wakeLock?: { request?: (t: string) => Promise<any> } };
+      if (nav.wakeLock?.request) wakeRef.current = await nav.wakeLock.request("screen");
+    } catch (e) { /* indisponible sur ce navigateur */ }
+  };
+  const releaseWake = () => {
+    try { wakeRef.current?.release?.(); } catch (e) { /* ignore */ }
+    wakeRef.current = null;
+  };
+  useEffect(() => {
+    acquireWake();
+    const onVis = () => {
+      if (document.visibilityState === "visible") {
+        acquireWake();
+        // si le téléphone s'est mis en veille malgré tout, on relance la question en cours
+        if (phaseRef.current === "listening") askQuestion(idxRef.current, slowRef.current);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      releaseWake();
+    };
+  }, []);
 
   const stopEverything = () => {
     genRef.current++;
@@ -972,7 +1185,7 @@ function CarMode({ questions, onAnswer, onExit }: {
 
 /* ==================== Application principale ==================== */
 
-function App() {
+export default function App() {
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [tab, setTab] = useState<"home" | "learn" | "revise" | "stats">("home");
   const [ficheId, setFicheId] = useState<string | null>(null);
@@ -1068,7 +1281,7 @@ function App() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-extrabold tracking-tight">Phrasal Verbs Coach</h1>
-            <p className="text-indigo-200 text-sm">Anglais britannique · 0 € · 100 % local</p>
+            <p className="text-indigo-200 text-sm">Anglais britannique · 0 € · 100 % local · <span className="font-semibold text-white">{APP_VERSION}</span></p>
           </div>
           <div className="flex items-center gap-1 bg-white/15 rounded-full px-3 py-1.5">
             <Icon d={ICONS.flame} className="w-4 h-4 text-orange-300" />
@@ -1262,6 +1475,8 @@ function App() {
               })}
             </div>
           </div>
+
+          <p className="text-center text-xs text-slate-400 pt-1">Fait par Martin Catteau avec Vibe ✨ · {APP_VERSION}</p>
         </main>
       )}
 
@@ -1289,21 +1504,3 @@ function App() {
     </div>
   );
 }
-</script>
-<script>
-  (function () {
-    var src = document.getElementById("app-src").textContent;
-    try {
-      var out = Babel.transform(src, {
-        filename: "app.tsx",
-        presets: [["typescript", { isTSX: true, allExtensions: true }], ["react", {}]]
-      }).code;
-      new Function("React", "ReactDOM", out + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));")(React, ReactDOM);
-    } catch (e) {
-      document.getElementById("root").innerHTML =
-        '<p style="padding:20px;font-family:sans-serif">Erreur de chargement : ' + e.message + "</p>";
-    }
-  })();
-</script>
-</body>
-</html>
