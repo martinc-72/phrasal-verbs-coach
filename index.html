@@ -2,56 +2,22 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Phrasal Verbs Coach</title>
-<script>
-/* PWA : manifeste + icône générés localement, puis enregistrement du service worker */
-(function () {
-  var icon = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='100' fill='#4f46e5'/><rect x='90' y='150' width='330' height='40' rx='20' fill='#ffffff'/><rect x='90' y='240' width='250' height='40' rx='20' fill='#c7d2fe'/><rect x='90' y='330' width='300' height='40' rx='20' fill='#ffffff'/></svg>";
-  var manifest = {
-    name: "Phrasal Verbs Coach",
-    short_name: "PVC",
-    description: "Apprenez les 500 phrasal verbs de l'anglais britannique",
-    lang: "fr",
-    id: "phrasal-verbs-coach",
-    start_url: location.origin + location.pathname,
-    scope: location.origin + "/phrasal-verbs-coach/",
-    display: "standalone",
-    background_color: "#f8fafc",
-    theme_color: "#4f46e5",
-    icons: [{
-      src: "data:image/svg+xml," + encodeURIComponent(icon),
-      sizes: "any",
-      type: "image/svg+xml",
-      purpose: "any maskable"
-    }]
-  };
-  var link = document.createElement("link");
-  link.rel = "manifest";
-  link.href = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifest));
-  document.head.appendChild(link);
-})();
-if ("serviceWorker" in navigator && location.protocol === "https:") {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* hors connexion pas encore prêt */ });
-  });
-}
-</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Ctext x='32' y='42' font-size='28' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EPV%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href='data:application/manifest+json,{"name":"Phrasal Verbs Coach","short_name":"PV Coach","start_url":"./","display":"standalone","background_color":"%23f8fafc","theme_color":"%234f46e5","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2714%27 fill=%27%234f46e5%27/%3E%3Ctext x=%2732%27 y=%2742%27 font-size=%2728%27 font-family=%27Arial%27 font-weight=%27bold%27 fill=%27white%27 text-anchor=%27middle%27%3EPV%3C/text%3E%3C/svg%3E","sizes":"any","type":"image/svg+xml"}]}'>
 <script src="https://cdn.tailwindcss.com"></script>
-<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
-<style>
-  * { -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  #root { min-height: 100vh; }
-</style>
 </head>
-<body>
+<body class="bg-slate-50">
 <div id="root"></div>
-<noscript>Activez JavaScript pour utiliser l'application.</noscript>
-<script type="text/plain" id="app-src">
+<script type="text/babel" data-presets="react,typescript">
 
 const { useEffect, useMemo, useState, useRef } = React;
 
@@ -63,11 +29,11 @@ const { useEffect, useMemo, useState, useRef } = React;
    pour ajouter les 500 verbes, on complète uniquement VERBS.
    ============================================================ */
 
-const APP_VERSION = "v1.16";
+const APP_VERSION = "v1.17";
 
 type Sense = { en: string; fr: string };
 type Ex = [string, string];
-type Quiz = { t: "gap" | "trad"; s?: string; q?: string; a: string[] };
+type Quiz = { t: "gap" | "trad"; s?: string; q?: string; a: string[]; mi?: number };
 
 type Verb = {
   id: string;
@@ -126,11 +92,11 @@ function escapeRegExp(s: string): string {
 function quizFor(e: DbEntry): Quiz[] {
   const qs: Quiz[] = [];
   const re = new RegExp(escapeRegExp(e.expression), "i");
-  e.meanings.forEach((m) => {
-    qs.push({ t: "trad", q: m.translation, a: [e.expression] });
+  e.meanings.forEach((m, mi) => {
+    qs.push({ t: "trad", mi, q: m.translation, a: [e.expression] });
     const s = m.example || "";
     const found = s.match(re);
-    if (found) qs.push({ t: "gap", s: s.replace(re, "___"), a: [found[0], e.expression] });
+    if (found) qs.push({ t: "gap", mi, s: s.replace(re, "___"), a: [found[0], e.expression] });
   });
   return qs;
 }
@@ -249,7 +215,23 @@ function fmtDate(iso: string): string {
 }
 
 type Entry = { d: string; rev: number; ok: number; ko: number; next: string; iv: number };
-type Progress = { disc: Record<string, Entry>; act: Record<string, number> };
+type Progress = { disc: Record<string, Entry>; act: Record<string, number>; senses: Record<string, Entry> };
+
+/* Chaque sens d'une expression a son propre calendrier de révision :
+   clé "id#numéroDuSens". Connaître une expression ne signifie pas
+   maîtriser tous ses sens (principe fondamental du cahier des charges). */
+function senseKey(id: string, i: number): string {
+  return `${id}#${i}`;
+}
+function freshEntry(): Entry {
+  return { d: todayStr(), rev: 0, ok: 0, ko: 0, next: addDays(todayStr(), INTERVALS[0]), iv: 0 };
+}
+/* Initialise les entrées de sens d'une expression à partir de son entrée principale */
+function initSenseEntries(v: Verb | undefined, base: Entry, existing?: Record<string, Entry>): Record<string, Entry> {
+  const out: Record<string, Entry> = existing ? { ...existing } : {};
+  if (v) v.senses.forEach((_, i) => { const k = senseKey(v.id, i); if (!out[k]) out[k] = { ...base }; });
+  return out;
+}
 
 function loadProgress(): Progress {
   try {
@@ -266,11 +248,17 @@ function loadProgress(): Progress {
           const newId = expr ? byExpr[norm(expr)] : (VERBS.some((v) => v.id === oldId) ? oldId : "");
           if (newId) disc[newId] = p.disc[oldId];
         });
-        return { disc, act: p.act || {} };
+        // migration vers le suivi des sens : chaque sens récupère le calendrier de son expression
+        const senses: Record<string, Entry> = p.senses || {};
+        Object.keys(disc).forEach((id) => {
+          const v = VERBS.find((x) => x.id === id);
+          if (v) v.senses.forEach((_, i) => { const k = senseKey(id, i); if (!senses[k]) senses[k] = { ...disc[id] }; });
+        });
+        return { disc, act: p.act || {}, senses };
       }
     }
   } catch (e) { /* stockage indisponible : on repart de zéro */ }
-  return { disc: {}, act: {} };
+  return { disc: {}, act: {}, senses: {} };
 }
 function saveProgress(p: Progress) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
@@ -280,6 +268,24 @@ function statusOf(e: Entry | undefined): "acquis" | "en cours" | "à revoir" | u
   if (!e) return undefined;
   if (e.next <= todayStr()) return "à revoir";
   return e.iv >= INTERVALS.length ? "acquis" : "en cours";
+}
+
+/* Statut d'une expression vue à travers ses sens :
+   un sens en retard -> à revoir ; tous les sens acquis -> acquis. */
+function verbStatus(v: Verb, p: Progress): "acquis" | "en cours" | "à revoir" | undefined {
+  const e = p.disc[v.id];
+  if (!e) return undefined;
+  const ses = v.senses.map((_, i) => p.senses[senseKey(v.id, i)]).filter(Boolean) as Entry[];
+  if (!ses.length) return statusOf(e);
+  const today = todayStr();
+  if (ses.some((s) => s.next <= today)) return "à revoir";
+  return ses.every((s) => s.iv >= INTERVALS.length) ? "acquis" : "en cours";
+}
+/* Prochaine révision d'une expression = la plus proche parmi ses sens */
+function nextRevisionOf(v: Verb, p: Progress): string | undefined {
+  const ses = v.senses.map((_, i) => p.senses[senseKey(v.id, i)]).filter(Boolean) as Entry[];
+  if (!ses.length) return p.disc[v.id]?.next;
+  return ses.reduce((min, s) => (s.next < min ? s.next : min), ses[0].next);
 }
 
 function streakOf(act: Record<string, number>): number {
@@ -395,9 +401,10 @@ const ProgressBar = ({ value, max, className = "" }: { value: number; max: numbe
 
 /* ==================== Fiche détaillée ==================== */
 
-function Fiche({ verb, entry, onClose, onStart }: {
+function Fiche({ verb, entry, senseEntries, onClose, onStart }: {
   verb: Verb;
   entry?: Entry;
+  senseEntries?: (Entry | undefined)[];
   onClose: () => void;
   onStart: (id: string) => void;
 }) {
@@ -445,17 +452,29 @@ function Fiche({ verb, entry, onClose, onStart }: {
         </div>
 
         <div>
-          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Sens</h3>
-          <ul className="space-y-1.5">
-            {verb.senses.map((s, i) => (
-              <li key={i} className="text-sm text-slate-700">
-                <span className="font-semibold text-slate-900">{s.fr}</span>
-                {s.en ? (<>
-                  <span className="text-slate-400"> · </span>
-                  <span className="italic">{s.en}</span>
-                </>) : null}
-              </li>
-            ))}
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-400 mb-2">Sens (suivis un par un)</h3>
+          <ul className="space-y-2">
+            {verb.senses.map((s, i) => {
+              const se = senseEntries?.[i];
+              const sst = statusOf(se);
+              return (
+                <li key={i} className="text-sm text-slate-700 rounded-xl bg-slate-50 p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-semibold text-slate-900">{s.fr}</span>
+                    {s.en ? (<>
+                      <span className="text-slate-400"> · </span>
+                      <span className="italic">{s.en}</span>
+                    </>) : null}
+                    {se && (
+                      <p className="text-xs text-slate-500 mt-1">
+                        Prochaine révision : {fmtDate(se.next)} · {se.ok}✅ {se.ko}❌
+                      </p>
+                    )}
+                  </div>
+                  {sst && <div className="shrink-0"><StatusBadge s={sst} /></div>}
+                </li>
+              );
+            })}
           </ul>
         </div>
 
@@ -508,6 +527,7 @@ type Question = {
   answers: string[];
   example: Ex;
   note?: string;
+  senseIdx?: number;   // sens interrogé : suivi de la mémorisation sens par sens
 };
 
 function buildQuestions(verbIds: string[], max = 12): Question[] {
@@ -517,9 +537,9 @@ function buildQuestions(verbIds: string[], max = 12): Question[] {
     if (!v) return;
     v.quiz.forEach((qz) => {
       if (qz.t === "gap") {
-        qs.push({ verbId: v.id, verb: v.v, type: "gap", prompt: qz.s || "", hint: v.fr, answers: qz.a, example: v.ex[0], note: v.note });
+        qs.push({ verbId: v.id, verb: v.v, type: "gap", prompt: qz.s || "", hint: v.fr, answers: qz.a, example: v.ex[0], note: v.note, senseIdx: qz.mi ?? 0 });
       } else {
-        qs.push({ verbId: v.id, verb: v.v, type: "trad", prompt: `Comment dit-on en anglais : « ${qz.q} » ?`, hint: "", answers: qz.a, example: v.ex[0], note: v.note });
+        qs.push({ verbId: v.id, verb: v.v, type: "trad", prompt: `Comment dit-on en anglais : « ${qz.q} » ?`, hint: "", answers: qz.a, example: v.ex[0], note: v.note, senseIdx: qz.mi ?? 0 });
       }
     });
   });
@@ -530,7 +550,7 @@ function QuizSession({ title, questions, progress, onAnswer, onExit }: {
   title: string;
   questions: Question[];
   progress: Progress;
-  onAnswer: (verbId: string, correct: boolean) => void;
+  onAnswer: (verbId: string, correct: boolean, senseIdx?: number) => void;
   onExit: () => void;
 }) {
   const [idx, setIdx] = useState(0);
@@ -548,7 +568,7 @@ function QuizSession({ title, questions, progress, onAnswer, onExit }: {
     const correct = q.answers.some((a) => norm(a) === norm(input));
     setFb({ correct, answer: q.answers[0] });
     resultsRef.current[correct ? "ok" : "ko"]++;
-    onAnswer(q.verbId, correct);
+    onAnswer(q.verbId, correct, q.senseIdx);
   };
   const next = () => {
     setFb(null);
@@ -617,7 +637,7 @@ function QuizSession({ title, questions, progress, onAnswer, onExit }: {
             <button onClick={check} className="flex-1 py-3 rounded-2xl bg-indigo-600 text-white font-bold hover:bg-indigo-700 active:scale-[0.98] transition">
               Vérifier
             </button>
-            <button onClick={() => { setFb({ correct: false, answer: q.answers[0] }); resultsRef.current.ko++; onAnswer(q.verbId, false); }}
+            <button onClick={() => { setFb({ correct: false, answer: q.answers[0] }); resultsRef.current.ko++; onAnswer(q.verbId, false, q.senseIdx); }}
                     className="px-4 py-3 rounded-2xl bg-slate-100 text-slate-600 font-semibold text-sm hover:bg-slate-200 transition">
               Je ne sais pas
             </button>
@@ -932,6 +952,77 @@ function CarMode({ pool, onAnswer, onExit }: {
   );
 }
 
+/* ==================== Découverte des nouveaux verbes (lecture guidée) ==================== */
+
+function BatchPreview({ verbs, onClose }: { verbs: Verb[]; onClose: () => void }) {
+  const [playing, setPlaying] = useState(false);
+  const stopRef = useRef(false);
+  const playAll = async () => {
+    if (playing) { stopRef.current = true; return; }
+    setPlaying(true);
+    stopRef.current = false;
+    for (const v of verbs) {
+      if (stopRef.current) break;
+      await speakText(v.v, "en-GB", 0.85);
+      if (stopRef.current) break;
+      await speakText(v.senses[0]?.fr || v.fr, "fr-FR", 0.95);
+      if (stopRef.current) break;
+      if (v.ex[0]) {
+        await speakText(v.ex[0][0], "en-GB", 0.85);
+        if (stopRef.current) break;
+        await speakText(v.ex[0][1], "fr-FR", 0.95);
+      }
+    }
+    setPlaying(false);
+  };
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center" onClick={onClose}>
+      <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl max-h-[90vh] overflow-y-auto p-5 space-y-3"
+           onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-extrabold text-slate-900">🆕 {verbs.length} nouveaux verbes à découvrir</h2>
+          <button onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 transition">
+            <Icon d={ICONS.x} className="w-5 h-5" />
+          </button>
+        </div>
+        <p className="text-sm text-slate-500">Lecture simple : la traduction, l'expression, la phrase en anglais et sa traduction.</p>
+
+        <button onClick={playAll}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold active:scale-[0.99] transition">
+          {playing ? "⏹ Arrêter la lecture" : "🔊 Écouter toute la série"}
+        </button>
+
+        {verbs.map((v, n) => (
+          <div key={v.id} className="rounded-2xl bg-slate-50 p-4 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-extrabold text-slate-900">
+                <span className="text-slate-400 mr-2">{n + 1}.</span>{v.v}
+              </p>
+              <button onClick={() => speak(v.v)}
+                      className="p-2 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition shrink-0"
+                      title="Écouter l'expression">
+                <Icon d={ICONS.sound} className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-sm font-semibold text-indigo-700">🇫🇷 {v.fr}</p>
+            {v.ex[0] && (
+              <p className="text-sm text-slate-800">🇬🇧 {v.ex[0][0]}</p>
+            )}
+            {v.ex[0] && (
+              <p className="text-sm text-slate-500">{v.ex[0][1]}</p>
+            )}
+          </div>
+        ))}
+
+        <button onClick={onClose}
+                className="w-full py-3 rounded-xl bg-slate-900 text-white font-semibold hover:bg-slate-800 transition">
+          C'est noté, bonne révision !
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* ==================== Application principale ==================== */
 
 function App() {
@@ -941,6 +1032,7 @@ function App() {
   const [session, setSession] = useState<null | { title: string; questions: Question[] }>(null);
   const [carMode, setCarMode] = useState(false);
   const [listView, setListView] = useState<null | "acquis" | "decouverts">(null);
+  const [lastAdded, setLastAdded] = useState<string[]>([]);
 
   useEffect(() => { saveProgress(progress); }, [progress]);
 
@@ -955,8 +1047,8 @@ function App() {
 
   const today = todayStr();
   const discovered = VERBS.filter((v) => progress.disc[v.id]);
-  const due = discovered.filter((v) => progress.disc[v.id].next <= today);
-  const acquired = discovered.filter((v) => (progress.disc[v.id].iv >= INTERVALS.length));
+  const due = discovered.filter((v) => verbStatus(v, progress) === "à revoir");
+  const acquired = discovered.filter((v) => verbStatus(v, progress) === "acquis");
   const nextNew = VERBS.filter((v) => !progress.disc[v.id]).slice(0, 10);
   const streak = streakOf(progress.act);
   const totalRev = Object.values(progress.disc).reduce((s, e) => s + e.rev, 0);
@@ -971,38 +1063,50 @@ function App() {
   const discover = (id: string) => {
     setProgress((p) => {
       if (p.disc[id]) return p;
-      const disc = { ...p.disc, [id]: { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 } };
-      return touch({ ...p, disc });
+      const entry: Entry = { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 };
+      const disc = { ...p.disc, [id]: entry };
+      const senses = initSenseEntries(VERBS.find((v) => v.id === id), entry, p.senses);
+      return touch({ ...p, disc, senses });
     });
     setFicheId(null);
   };
 
-  /* Ajoute les 10 prochaines expressions par ordre de priorité */
+  /* Ajoute les 10 prochaines expressions par ordre de priorité,
+     puis propose de les découvrir ensemble (lecture FR / EN / exemples) */
   const addTen = () => {
+    const ids = VERBS.filter((v) => !progress.disc[v.id]).slice(0, 10).map((v) => v.id);
+    if (!ids.length) return;
     setProgress((p) => {
       const disc = { ...p.disc };
-      let added = 0;
-      for (const v of VERBS) {
-        if (added >= 10) break;
-        if (!disc[v.id]) {
-          disc[v.id] = { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 };
-          added++;
+      const senses = { ...p.senses };
+      ids.forEach((id) => {
+        if (!disc[id]) {
+          const entry: Entry = { d: today, rev: 0, ok: 0, ko: 0, next: addDays(today, INTERVALS[0]), iv: 0 };
+          disc[id] = entry;
+          const senses2 = initSenseEntries(VERBS.find((v) => v.id === id), entry, senses);
+          Object.assign(senses, senses2);
         }
-      }
-      return added ? touch({ ...p, disc }) : p;
+      });
+      return touch({ ...p, disc, senses });
     });
+    setLastAdded(ids);
   };
 
-  const recordAnswer = (verbId: string, correct: boolean) => {
+  const recordAnswer = (verbId: string, correct: boolean, senseIdx?: number) => {
     setProgress((p) => {
       const e = p.disc[verbId];
       if (!e) return touch(p);
-      const iv = correct ? Math.min(e.iv + 1, INTERVALS.length) : 0;
-      const next = addDays(today, INTERVALS[Math.min(iv, INTERVALS.length - 1)]);
-      return touch({
-        ...p,
-        disc: { ...p.disc, [verbId]: { ...e, rev: e.rev + 1, ok: e.ok + (correct ? 1 : 0), ko: e.ko + (correct ? 0 : 1), iv, next } },
-      });
+      const upd = (x: Entry): Entry => {
+        const iv = correct ? Math.min(x.iv + 1, INTERVALS.length) : 0;
+        return { ...x, rev: x.rev + 1, ok: x.ok + (correct ? 1 : 0), ko: x.ko + (correct ? 0 : 1), iv, next: addDays(today, INTERVALS[Math.min(iv, INTERVALS.length - 1)]) };
+      };
+      const disc = { ...p.disc, [verbId]: upd(e) };
+      const senses = { ...p.senses };
+      if (typeof senseIdx === "number") {
+        const k = senseKey(verbId, senseIdx);
+        if (senses[k]) senses[k] = upd(senses[k]);
+      }
+      return touch({ ...p, disc, senses });
     });
   };
 
@@ -1096,9 +1200,9 @@ function App() {
           )}
 
           <button onClick={() => setCarMode(true)}
-                  className="w-full bg-gradient-to-r from-slate-900 to-slate-700 text-white rounded-2xl p-4 text-left shadow-md active:scale-[0.99] transition">
+                  className="w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-400 text-white rounded-2xl p-4 text-left shadow-md active:scale-[0.99] transition">
             <p className="font-bold text-lg">🚗 Mode voiture</p>
-            <p className="text-slate-300 text-sm">Répondez à la voix, sans toucher l'écran</p>
+            <p className="text-sky-50 text-sm">Répondez à la voix, sans toucher l'écran</p>
           </button>
 
           <button onClick={() => startQuiz(discovered.map((v) => v.id), "Entraînement libre")}
@@ -1110,7 +1214,7 @@ function App() {
 
           <div className="rounded-2xl bg-slate-100 p-4 text-sm text-slate-600">
             <p className="font-semibold text-slate-800 mb-1">📌 Progression</p>
-            Niveau 1 : {VERBS.length} expressions de la base de référence intégrées. Les niveaux 2 à 5 (400 expressions), le suivi des sens un par un et le mode conduite complet arrivent dans les prochaines étapes.
+            Niveau 1 : {VERBS.length} expressions de la base de référence intégrées. Chaque sens d'une expression est maintenant suivi séparément (son propre calendrier J1, J3, J7…). Les niveaux 2 à 5 (400 expressions) et le mode conduite complet arrivent ensuite.
           </div>
         </main>
       )}
@@ -1132,8 +1236,7 @@ function App() {
             </div>
           )}
           {VERBS.map((v) => {
-            const e = progress.disc[v.id];
-            const st = statusOf(e);
+            const st = verbStatus(v, progress);
             return (
               <button key={v.id} onClick={() => setFicheId(v.id)}
                       className="w-full bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
@@ -1280,16 +1383,19 @@ function App() {
             </div>
             {(listView === "acquis" ? acquired : discovered.filter((v) => !acquired.includes(v))).map((v) => {
               const e = progress.disc[v.id];
+              const nxt = nextRevisionOf(v, progress);
+              const okSum = v.senses.reduce((s, _, i) => s + (progress.senses[senseKey(v.id, i)]?.ok || 0), 0);
+              const koSum = v.senses.reduce((s, _, i) => s + (progress.senses[senseKey(v.id, i)]?.ko || 0), 0);
               return (
                 <button key={v.id} onClick={() => { setListView(null); setFicheId(v.id); }}
                         className="w-full bg-slate-50 rounded-2xl p-4 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition">
                   <div className="min-w-0">
                     <p className="font-bold text-slate-900 truncate">{v.v}</p>
                     <p className="text-sm text-slate-500 truncate">
-                      Prochaine révision : {fmtDate(e.next)} · {e.ok}✅ {e.ko}❌
+                      Prochaine révision : {nxt ? fmtDate(nxt) : "–"} · {okSum}✅ {koSum}❌
                     </p>
                   </div>
-                  <StatusBadge s={statusOf(e) || "en cours"} />
+                  <StatusBadge s={verbStatus(v, progress) || "en cours"} />
                 </button>
               );
             })}
@@ -1302,9 +1408,16 @@ function App() {
         </div>
       )}
 
+      {/* ---------- Aperçu des nouveaux verbes ajoutés ---------- */}
+      {lastAdded.length > 0 && (
+        <BatchPreview verbs={lastAdded.map((id) => VERBS.find((v) => v.id === id)!).filter(Boolean)}
+                      onClose={() => setLastAdded([])} />
+      )}
+
       {/* ---------- Fiche ---------- */}
       {ficheVerb && (
         <Fiche verb={ficheVerb} entry={progress.disc[ficheVerb.id]}
+               senseEntries={ficheVerb.senses.map((_, i) => progress.senses[senseKey(ficheVerb.id, i)])}
                onClose={() => setFicheId(null)} onStart={discover} />
       )}
     </div>
@@ -1312,19 +1425,11 @@ function App() {
 }
 </script>
 <script>
-  (function () {
-    var src = document.getElementById("app-src").textContent;
-    try {
-      var out = Babel.transform(src, {
-        filename: "app.tsx",
-        presets: [["typescript", { isTSX: true, allExtensions: true }], ["react", {}]]
-      }).code;
-      new Function("React", "ReactDOM", out + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));")(React, ReactDOM);
-    } catch (e) {
-      document.getElementById("root").innerHTML =
-        '<p style="padding:20px;font-family:sans-serif">Erreur de chargement : ' + e.message + "</p>";
-    }
-  })();
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
 </script>
 </body>
 </html>
