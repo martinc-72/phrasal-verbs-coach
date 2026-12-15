@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -10,14 +10,27 @@
 <title>Phrasal Verbs Coach</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234f46e5'/%3E%3Ctext x='32' y='42' font-size='28' font-family='Arial' font-weight='bold' fill='white' text-anchor='middle'%3EPV%3C/text%3E%3C/svg%3E">
 <link rel="manifest" href='data:application/manifest+json,{"name":"Phrasal Verbs Coach","short_name":"PV Coach","start_url":"./","display":"standalone","background_color":"%23f8fafc","theme_color":"%234f46e5","icons":[{"src":"data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%234f46e5%27%2F%3E%3Ctext%20x%3D%2732%27%20y%3D%2742%27%20font-size%3D%2728%27%20font-family%3D%27Arial%27%20font-weight%3D%27bold%27%20fill%3D%27white%27%20text-anchor%3D%27middle%27%3EPV%3C%2Ftext%3E%3C%2Fsvg%3E","sizes":"any","type":"image/svg+xml"}]}'>
+<script>
+if (location.protocol === "https:") {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* hors connexion pas encore prêt */ });
+  });
+}
+</script>
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<style>
+  * { -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #f8fafc; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #root { min-height: 100vh; }
+</style>
 </head>
-<body class="bg-slate-50">
+<body>
 <div id="root"></div>
-<script type="text/babel" data-presets="env,react,typescript">
+<noscript>Activez JavaScript pour utiliser l'application.</noscript>
+<script type="text/plain" id="app-src">
 
 const { useEffect, useMemo, useState, useRef } = React;
 
@@ -1423,17 +1436,21 @@ function App() {
     </div>
   );
 }
-
-/* Montage de l'application */
-const root = ReactDOM.createRoot(document.getElementById("root"));
-root.render(<App />);
 </script>
 <script>
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js").catch(function () {});
-  });
-}
+  (function () {
+    var src = document.getElementById("app-src").textContent;
+    try {
+      var out = Babel.transform(src, {
+        filename: "app.tsx",
+        presets: [["typescript", { isTSX: true, allExtensions: true }], ["react", {}]]
+      }).code;
+      new Function("React", "ReactDOM", out + "\n;ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));")(React, ReactDOM);
+    } catch (e) {
+      document.getElementById("root").innerHTML =
+        '<p style="padding:20px;font-family:sans-serif">Erreur de chargement : ' + e.message + "</p>";
+    }
+  })();
 </script>
 </body>
 </html>
