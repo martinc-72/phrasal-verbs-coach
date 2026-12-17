@@ -42,7 +42,7 @@ const { useEffect, useMemo, useState, useRef } = React;
    pour ajouter les 500 verbes, on complète uniquement VERBS.
    ============================================================ */
 
-const APP_VERSION = "v1.19";
+const APP_VERSION = "v1.20";
 
 type Sense = { en: string; fr: string };
 type Ex = [string, string];
@@ -1156,6 +1156,55 @@ function QuizSession({ title, questions, progress, onAnswer, onExit }: {
   );
 }
 
+/* ==================== Mode conduite (écran de préparation) ==================== */
+
+function CarSetup({ duration, onSelect, onStart, onCancel, poolSize }: {
+  duration: number;
+  onSelect: (d: number) => void;
+  onStart: () => void;
+  onCancel: () => void;
+  poolSize: number;
+}) {
+  const opts = [5, 10, 15, 20];
+  return (
+    <div className="fixed inset-0 z-50 bg-gradient-to-b from-sky-100 via-white to-amber-50 text-slate-900 flex flex-col">
+      <div className="flex items-center justify-between px-4 sm:px-6 pt-4">
+        <span className="px-3 py-1.5 rounded-full bg-white shadow-sm font-bold text-sm">🚗 Mode conduite</span>
+        <button onClick={onCancel} className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition">Retour</button>
+      </div>
+      <div className="flex-1 flex flex-col items-center justify-center px-5 gap-5 text-center overflow-y-auto py-4">
+        <p className="text-5xl">🚗</p>
+        <h2 className="text-2xl font-extrabold">Prêt à partir ?</h2>
+        <p className="text-sm text-slate-500 max-w-sm">
+          Tout se fait à la voix : écoutez la question, répondez à voix haute.
+          La séance se mettra en pause toute seule en cas d'appel ou de coupure.
+          Gardez les yeux sur la route.
+        </p>
+        <p className="text-xs font-bold uppercase tracking-wide text-indigo-400">Durée de la séance</p>
+        <div className="grid grid-cols-4 gap-2 w-full max-w-sm">
+          {opts.map((d) => (
+            <button key={d} onClick={() => onSelect(d)}
+                    className={`py-4 rounded-2xl font-extrabold shadow-sm transition active:scale-[0.98] ${duration === d ? "bg-indigo-600 text-white" : "bg-white text-slate-700 border border-slate-200"}`}>
+              {d} min
+            </button>
+          ))}
+        </div>
+        <button onClick={() => onSelect(0)}
+                className={`w-full max-w-sm py-3 rounded-2xl font-bold shadow-sm transition active:scale-[0.98] ${duration === 0 ? "bg-violet-600 text-white" : "bg-white text-slate-700 border border-slate-200"}`}>
+          ♾️ Durée libre
+        </button>
+        <button onClick={onStart}
+                className="w-full max-w-sm py-4 rounded-2xl bg-emerald-600 text-white text-lg font-extrabold shadow-lg active:scale-[0.99] transition">
+          ▶️ Démarrer la séance
+        </button>
+        <p className="text-xs text-slate-400 max-w-sm">
+          {poolSize} expression(s) dans le pool · commandes vocales : « Répète », « Plus lentement », « Indice », « Explique », « Je ne sais pas », « Passe », « Pause », « Arrête »
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /* ==================== Mode voiture (réponse à la voix, sans cliquer) ==================== */
 
 type CarQ = {
@@ -1184,14 +1233,15 @@ function buildCarQuestions(verbIds: string[], max = 10): CarQ[] {
   return shuffle(qs).slice(0, max);
 }
 
-function CarMode({ pool, onAnswer, onExit }: {
+function CarMode({ pool, durationMin, onAnswer, onExit }: {
   pool: string[];
+  durationMin: number; // 0 = durée libre
   onAnswer: (verbId: string, correct: boolean) => void;
   onExit: () => void;
 }) {
   const [series, setSeries] = useState<CarQ[]>([]);
   const [idx, setIdx] = useState(0);
-  const [phase, setPhase] = useState<"listening" | "feedback" | "done">("listening");
+  const [phase, setPhase] = useState<"listening" | "feedback" | "paused" | "done">("listening");
   const [heard, setHeard] = useState("");
   const [fb, setFb] = useState<null | { correct: boolean; answer: string }>(null);
   const [slow, setSlow] = useState(false);
@@ -1207,6 +1257,15 @@ function CarMode({ pool, onAnswer, onExit }: {
   const idxRef = useRef(idx); idxRef.current = idx;
   const seriesRef = useRef<CarQ[]>([]);
   const wakeRef = useRef<{ release?: () => Promise<void> } | null>(null);
+  const startTsRef = useRef<number>(Date.now());
+  const deadlineRef = useRef<number | null>(durationMin > 0 ? Date.now() + durationMin * 60000 : null);
+  const pauseStartRef = useRef<number>(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [recapMins, setRecapMins] = useState(0);
+
+  const timeUp = () => deadlineRef.current !== null && Date.now() >= deadlineRef.current;
+  const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const fmtElapsed = () => (durationMin > 0 ? `${fmtClock(elapsed)} / ${fmtClock(durationMin * 60)}` : fmtClock(elapsed));
 
   /* Écran maintenu allumé pendant la séance (Wake Lock) */
   const acquireWake = async () => {
@@ -1227,17 +1286,60 @@ function CarMode({ pool, onAnswer, onExit }: {
   };
   const exit = () => { stopEverything(); releaseWake(); onExit(); };
 
+  /* Pause : coupe voix et micro, gèle le minuteur ; reprise par un seul appui */
+  const pause = () => {
+    if (phaseRef.current === "done" || phaseRef.current === "paused") return;
+    genRef.current++;
+    try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
+    try { window.speechSynthesis?.cancel(); } catch (e) { /* ignore */ }
+    pauseStartRef.current = Date.now();
+    setFb(null);
+    setPhase("paused");
+  };
+
+  const resume = () => {
+    if (phaseRef.current !== "paused") return;
+    const dt = Date.now() - pauseStartRef.current;
+    startTsRef.current += dt;
+    if (deadlineRef.current !== null) deadlineRef.current += dt;
+    setFb(null);
+    setHeard("");
+    setPhase("listening");
+    askQuestion(seriesRef.current, idxRef.current, slowRef.current);
+  };
+
+  const endSession = async () => {
+    genRef.current++;
+    try { recRef.current?.abort?.(); } catch (e) { /* ignore */ }
+    setPhase("done");
+    releaseWake();
+    const o = scoreRef.current.ok, k = scoreRef.current.ko;
+    setRecapMins(Math.max(1, Math.round((Date.now() - startTsRef.current) / 60000)));
+    try {
+      await speakText(`Séance terminée ! ${o} bonne${o > 1 ? "s" : ""} réponse${o > 1 ? "s" : ""}, ${k} erreur${k > 1 ? "s" : ""}. Bonne route !`, "fr-FR", 0.95);
+    } catch (e) { /* ignore */ }
+  };
+
   useEffect(() => {
     acquireWake();
     const onVis = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "hidden") {
+        // Interruption (appel, GPS, écran éteint) : pause automatique
+        pause();
+      } else {
         acquireWake();
-        if (phaseRef.current === "listening") askQuestion(seriesRef.current, idxRef.current, slowRef.current);
       }
     };
     document.addEventListener("visibilitychange", onVis);
+    const tick = window.setInterval(() => {
+      if (phaseRef.current !== "paused" && phaseRef.current !== "done") {
+        setElapsed(Math.floor((Date.now() - startTsRef.current) / 1000));
+        if (deadlineRef.current !== null && phaseRef.current === "listening" && timeUp()) endSession();
+      }
+    }, 1000);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
+      window.clearInterval(tick);
       releaseWake();
     };
   }, []);
@@ -1279,6 +1381,7 @@ function CarMode({ pool, onAnswer, onExit }: {
 
   const askQuestion = async (sr: CarQ[], i: number, slowRate: boolean) => {
     if (!sr.length) return;
+    if (timeUp()) { endSession(); return; }
     if (i >= sr.length) {
       // série terminée : on enchaîne automatiquement sur une nouvelle série
       const s2 = buildCarQuestions(pool, 10);
@@ -1307,7 +1410,7 @@ function CarMode({ pool, onAnswer, onExit }: {
     startListening(sr, i, gen);
   };
 
-  const markAnswer = async (sr: CarQ[], i: number, correct: boolean) => {
+  const markAnswer = async (sr: CarQ[], i: number, correct: boolean, gaveUp = false) => {
     const qq = sr[i];
     if (!qq) return;
     scoreRef.current[correct ? "ok" : "ko"]++;
@@ -1318,12 +1421,16 @@ function CarMode({ pool, onAnswer, onExit }: {
     if (correct) {
       await speakText(`${praise} ${qq.example[0]}`, "en-GB", slowRef.current ? 0.75 : 0.95);
     } else {
-      if (qq.answerLang === "en") {
+      if (gaveUp) {
+        await speakText(`Pas de souci. La réponse était : ${qq.answerDisplay}.`, qq.answerLang === "en" ? "en-GB" : "fr-FR", slowRef.current ? 0.75 : 0.95);
+      } else if (qq.answerLang === "en") {
         await speakText(`Almost. The answer is: ${qq.answerDisplay}.`, "en-GB", slowRef.current ? 0.75 : 0.95);
       } else {
         await speakText(`Presque. La réponse était : ${qq.answerDisplay}.`, "fr-FR", 0.95);
       }
       await speakText(qq.example[0], "en-GB", slowRef.current ? 0.75 : 0.95);
+      const note = (VERBS.find((x) => x.id === qq.verbId) || ({} as any)).note;
+      if (note) await speakText(note, "fr-FR", 0.95);
     }
     await new Promise((r) => setTimeout(r, 500));
     askQuestion(sr, i + 1, slowRef.current);
@@ -1338,12 +1445,24 @@ function CarMode({ pool, onAnswer, onExit }: {
     if (!n) { markAnswer(sr, i, false); return; }
     if (/(repete|répète|repeat|encore une fois)/.test(n)) { askQuestion(sr, i, slowRef.current); return; }
     if (/(plus lentement|lentement|slower|slow down)/.test(n)) { slowRef.current = true; setSlow(true); askQuestion(sr, i, true); return; }
+    if (/(pause|en pause|suspend)/.test(n)) { pause(); return; }
+    if (/(je ne sais pas|je sais pas|chais pas|aucune idee|aucune idée|pas d'idee|pas d idee|don'?t know|no idea)/.test(n)) { markAnswer(sr, i, false, true); return; }
     if (/(passe|pass|skip|suivant|next question)/.test(n)) { markAnswer(sr, i, false); return; }
-    if (/(arrete|arrête|stop|quitte|termine)/.test(n)) { setPhase("done"); releaseWake(); speakText("Séance arrêtée. Bonne route !", "fr-FR"); return; }
+    if (/(arrete|arrête|stop|quitte|termine)/.test(n)) { endSession(); return; }
     if (/(indice|aide|hint)/.test(n)) {
       const first = qq.answers[0].split(" ")[0];
       speakText(qq.answerLang === "en" ? `Hint: it starts with ${first}.` : `Indice : cela commence par ${first}.`, qq.answerLang === "en" ? "en-GB" : "fr-FR")
         .then(() => startListening(sr, i, genRef.current));
+      return;
+    }
+    if (/(explique|explain|pourquoi|raison)/.test(n)) {
+      const vb = VERBS.find((x) => x.id === qq.verbId);
+      (async () => {
+        if (vb && vb.note) await speakText(vb.note, "fr-FR", 0.95);
+        await speakText(`${qq.answerDisplay}. ${qq.example[0]}`, qq.answerLang === "en" ? "en-GB" : "fr-FR", slowRef.current ? 0.75 : 0.95);
+        if (qq.answerLang === "en" && vb) await speakText(`En français : ${vb.fr}.`, "fr-FR", 0.95);
+        startListening(sr, i, genRef.current);
+      })();
       return;
     }
     const answers = qq.answers.map(norm).filter(Boolean);
@@ -1379,7 +1498,8 @@ function CarMode({ pool, onAnswer, onExit }: {
   return (
     <div className="fixed inset-0 z-50 bg-gradient-to-b from-sky-100 via-white to-amber-50 text-slate-900 flex flex-col">
       <div className="flex items-center justify-between px-4 sm:px-6 pt-4 gap-2">
-        <span className="px-3 py-1.5 rounded-full bg-white shadow-sm font-bold text-sm">🚗 Mode voiture</span>
+        <span className="px-3 py-1.5 rounded-full bg-white shadow-sm font-bold text-sm">🚗 Mode conduite</span>
+        <span className="px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold text-sm tabular-nums">⏱ {fmtElapsed()}</span>
         <span className="px-3 py-1.5 rounded-full bg-indigo-100 text-indigo-700 font-semibold text-sm">Série n°{seriesNo}</span>
         <button onClick={exit} className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold hover:bg-slate-700 transition">
           Terminer
@@ -1388,7 +1508,7 @@ function CarMode({ pool, onAnswer, onExit }: {
 
       {phase !== "done" && (
         <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-8 text-center gap-4 overflow-y-auto">
-          {q && (
+          {q && phase !== "paused" && (
             <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-100 p-6 sm:p-8 space-y-4">
               <p className="text-xs font-bold uppercase tracking-wide text-indigo-400">
                 {q.dir === "fr2en" ? "Traduisez en anglais" : "Que signifie ?"}
@@ -1406,6 +1526,22 @@ function CarMode({ pool, onAnswer, onExit }: {
                 <p className="text-xl font-bold text-slate-800">Réponse : {fb.answer}</p>
               )}
               {heard && <p className="text-sm text-slate-400 italic">« {heard} »</p>}
+            </div>
+          )}
+
+          {phase === "paused" && (
+            <div className="w-full max-w-lg bg-white rounded-3xl shadow-xl border border-slate-100 p-8 text-center space-y-4">
+              <p className="text-5xl">⏸️</p>
+              <p className="text-2xl font-extrabold">Séance en pause</p>
+              <p className="text-sm text-slate-500">Le minuteur est gelé. Reprenez quand vous êtes prêt, d'un seul appui.</p>
+              <button onClick={resume}
+                      className="w-full py-4 rounded-2xl bg-indigo-600 text-white text-lg font-extrabold active:scale-[0.99] transition">
+                ▶️ Reprendre
+              </button>
+              <button onClick={exit}
+                      className="w-full py-3 rounded-2xl bg-slate-100 text-slate-700 font-semibold hover:bg-slate-200 transition">
+                Terminer la séance
+              </button>
             </div>
           )}
 
@@ -1429,6 +1565,7 @@ function CarMode({ pool, onAnswer, onExit }: {
           <p className="text-6xl">🏁</p>
           <p className="text-2xl font-extrabold">Séance terminée</p>
           <p className="text-lg text-slate-600">{ok} réussie(s) · {ko} erreur(s)</p>
+          <p className="text-sm text-slate-500">⏱ {recapMins || Math.max(1, Math.round((Date.now() - startTsRef.current) / 60000))} min de pratique · {durationMin > 0 ? `durée choisie : ${durationMin} min` : "durée libre"}</p>
           <button onClick={exit} className="mt-4 px-8 py-3 rounded-2xl bg-indigo-600 text-white font-bold hover:bg-indigo-500 transition">
             Retour à l'application
           </button>
@@ -1439,7 +1576,7 @@ function CarMode({ pool, onAnswer, onExit }: {
         <div className="pb-5 text-center text-sm text-slate-500">
           ✅ {ok} · ❌ {ko} · question {Math.min(idx + 1, series.length || 1)} / {series.length || 10}
           {slow && <span className="ml-2 text-amber-600 font-semibold">· rythme lent</span>}
-          <p className="text-xs text-slate-400 mt-1">« Répète » · « Plus lentement » · « Indice » · « Passe » · « Arrête »</p>
+          <p className="text-xs text-slate-400 mt-1">« Répète » · « Plus lentement » · « Indice » · « Explique » · « Je ne sais pas » · « Passe » · « Pause » · « Arrête »</p>
         </div>
       )}
     </div>
@@ -1524,7 +1661,8 @@ function App() {
   const [tab, setTab] = useState<"home" | "learn" | "revise" | "stats">("home");
   const [ficheId, setFicheId] = useState<string | null>(null);
   const [session, setSession] = useState<null | { title: string; questions: Question[] }>(null);
-  const [carMode, setCarMode] = useState(false);
+  const [carStage, setCarStage] = useState<null | "setup" | "run">(null);
+  const [carDuration, setCarDuration] = useState(10);
   const [listView, setListView] = useState<null | "acquis" | "decouverts">(null);
   const [lastAdded, setLastAdded] = useState<string[]>([]);
 
@@ -1622,12 +1760,21 @@ function App() {
     );
   }
 
-  /* ---------- Mode voiture ---------- */
-  if (carMode) {
+  /* ---------- Mode conduite ---------- */
+  if (carStage) {
     const pool = discovered.length > 0 ? discovered.map((v) => v.id) : VERBS.map((v) => v.id);
+    if (carStage === "run") {
+      return (
+        <CarMode pool={pool} durationMin={carDuration} onAnswer={recordAnswer}
+                 onExit={() => setCarStage(null)} />
+      );
+    }
     return (
-      <CarMode pool={pool} onAnswer={recordAnswer}
-               onExit={() => setCarMode(false)} />
+      <CarSetup duration={carDuration}
+                onSelect={setCarDuration}
+                onStart={() => setCarStage("run")}
+                onCancel={() => setCarStage(null)}
+                poolSize={pool.length} />
     );
   }
 
@@ -1693,10 +1840,10 @@ function App() {
             </button>
           )}
 
-          <button onClick={() => setCarMode(true)}
+          <button onClick={() => setCarStage("setup")}
                   className="w-full bg-gradient-to-r from-sky-500 via-cyan-500 to-teal-400 text-white rounded-2xl p-4 text-left shadow-md active:scale-[0.99] transition">
-            <p className="font-bold text-lg">🚗 Mode voiture</p>
-            <p className="text-sky-50 text-sm">Répondez à la voix, sans toucher l'écran</p>
+            <p className="font-bold text-lg">🚗 Mode conduite</p>
+            <p className="text-sky-50 text-sm">Séance mains libres : 5 à 20 min ou durée libre</p>
           </button>
 
           <button onClick={() => startQuiz(discovered.map((v) => v.id), "Entraînement libre")}
